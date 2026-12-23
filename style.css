@@ -85,10 +85,10 @@ body.adhd-yuki-bottom-pad-on:not(.adhd-yuki-typing) #chat {
     border-top: 1px solid rgba(189, 179, 177, 0.24);
 }
 
-/* ===== 整段聚光模式（保留原段落样式 + 柔光渐变 + 丝滑缓动） ===== */
+/* ===== 整段聚光模式（保留原段落样式 + 柔光渐变 + 更柔和的 0.72s 缓动） ===== */
 body.adhd-yuki-para-focus #chat .mes_text p {
     opacity: var(--adhd-yuki-para-dim);
-    transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: opacity;
 }
 
@@ -347,6 +347,135 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     background: var(--adhd-mauve);
     color: var(--adhd-cocoa);
     font-weight: 700;
+}
+
+/* 手机页面预览框（手动拖动调整聚光位置） */
+.adhd-yuki-pos-row {
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+    margin-bottom: 12px;
+}
+
+.adhd-yuki-phone-screen {
+    position: relative;
+    width: 92px;
+    height: 156px;
+    flex-shrink: 0;
+    padding: 15px 10px 12px;
+    border: 1px solid var(--adhd-line-strong);
+    border-radius: 4px;
+    background: var(--adhd-cocoa);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    cursor: ns-resize;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.adhd-yuki-phone-notch {
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 24px;
+    height: 2px;
+    background: var(--adhd-line-strong);
+    pointer-events: none;
+}
+
+.adhd-yuki-phone-para {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    opacity: var(--adhd-yuki-para-dim);
+    transition: opacity 0.14s ease;
+    pointer-events: none;
+}
+
+.adhd-yuki-phone-para.is-near {
+    opacity: var(--adhd-yuki-para-near);
+}
+
+.adhd-yuki-phone-para.is-focused {
+    opacity: 1;
+}
+
+.adhd-yuki-phone-line {
+    height: 3px;
+    border-radius: 1px;
+    background: var(--adhd-blush);
+}
+
+.adhd-yuki-phone-marker {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    border-top: 1px dashed var(--adhd-mauve);
+    pointer-events: none;
+    transform: translateY(-0.5px);
+}
+
+.adhd-yuki-phone-marker::before,
+.adhd-yuki-phone-marker::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    width: 3px;
+    height: 5px;
+    background: var(--adhd-mauve);
+}
+
+.adhd-yuki-phone-marker::before {
+    left: 0;
+}
+
+.adhd-yuki-phone-marker::after {
+    right: 0;
+}
+
+.adhd-yuki-pos-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 2px 0;
+}
+
+.adhd-yuki-pos-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.adhd-yuki-pos-desc {
+    font-size: 12px;
+    line-height: 1.55;
+    color: rgba(189, 179, 177, 0.68);
+}
+
+.adhd-yuki-pos-reset {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--adhd-line-strong);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--adhd-blush);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: none;
+    align-self: flex-start;
+}
+
+.adhd-yuki-pos-reset:active {
+    opacity: 0.8;
 }
 
 /* 开关（带“开 / 关”文字，扁平矩形） */

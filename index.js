@@ -9,6 +9,18 @@ const BOLD_SKIP_TAGS = new Set([
     'SELECT', 'BUTTON', 'STRONG', 'B', 'A', 'SVG', 'MATH',
 ]);
 
+// 手机预览框里的模拟段落行宽
+const PREVIEW_PARAS = [
+    ['100%', '72%'],
+    ['86%'],
+    ['96%', '58%'],
+    ['100%', '84%'],
+    ['68%'],
+    ['94%', '76%'],
+    ['82%'],
+    ['92%', '54%'],
+];
+
 const DEFAULT_SETTINGS = Object.freeze({
     fabEnabled: true,
     fabSize: 40,
@@ -76,6 +88,34 @@ function hexToRgbString(hex) {
 
 function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
+}
+
+// 共享聚光范围计算（聊天正文 & 手机预览框共用）
+function computeFocusedWindow(total, anchorIdx, count, alignEnd = false) {
+    if (total <= 0) return { start: 0, end: -1 };
+    const safeCount = clamp(Math.round(Number(count) || 1), 1, 5);
+    const maxIdx = total - 1;
+    const safeAnchor = clamp(anchorIdx, 0, maxIdx);
+
+    if (alignEnd) {
+        return {
+            start: Math.max(0, safeAnchor - safeCount + 1),
+            end: safeAnchor,
+        };
+    }
+
+    const before = Math.floor(safeCount / 2);
+    let start = safeAnchor - before;
+    let end = start + safeCount - 1;
+    if (start < 0) {
+        start = 0;
+        end = Math.min(maxIdx, safeCount - 1);
+    }
+    if (end > maxIdx) {
+        end = maxIdx;
+        start = Math.max(0, end - safeCount + 1);
+    }
+    return { start, end };
 }
 
 function hashString(str) {
@@ -307,6 +347,15 @@ function applyBoldAll(settings, suspended = false, force = false) {
     });
 }
 
+function buildPhoneParasMarkup() {
+    return PREVIEW_PARAS.map((lines) => {
+        const lineHtml = lines
+            .map((w) => `<span class="adhd-yuki-phone-line" style="width:${w};"></span>`)
+            .join('');
+        return `<div class="adhd-yuki-phone-para" data-role="phone-para">${lineHtml}</div>`;
+    }).join('');
+}
+
 // ===== 共享表单 HTML 构建（悬浮面板 & 扩展页复用） =====
 function buildControlsMarkup(scope) {
     return `
@@ -347,12 +396,24 @@ function buildControlsMarkup(scope) {
                     </div>
                 </div>
 
-                <div class="adhd-yuki-control">
-                    <div class="adhd-yuki-control-meta">
-                        <span class="adhd-yuki-label">聚光位置</span>
-                        <span class="adhd-yuki-value" data-role="para-pos-val"></span>
+                <div class="adhd-yuki-pos-row">
+                    <div class="adhd-yuki-phone-screen" data-role="phone-screen" aria-label="拖动调整聚光位置">
+                        <span class="adhd-yuki-phone-notch"></span>
+                        ${buildPhoneParasMarkup()}
+                        <span class="adhd-yuki-phone-marker" data-role="phone-marker"></span>
                     </div>
-                    <input class="adhd-yuki-range" data-role="para-pos" type="range" min="15" max="85" step="1" />
+                    <div class="adhd-yuki-pos-info">
+                        <div>
+                            <div class="adhd-yuki-pos-head">
+                                <span class="adhd-yuki-label">聚光位置</span>
+                                <span class="adhd-yuki-value" data-role="para-pos-val"></span>
+                            </div>
+                            <div class="adhd-yuki-pos-desc">
+                                在左侧手机框内上下拖动或轻点，调整你平时习惯盯着的阅读高度。
+                            </div>
+                        </div>
+                        <button type="button" class="adhd-yuki-pos-reset" data-role="reset-para-pos">居中 45%</button>
+                    </div>
                 </div>
 
                 <div class="adhd-yuki-toggle-row">
@@ -370,7 +431,7 @@ function buildControlsMarkup(scope) {
                         <span class="adhd-yuki-switch-track"></span>
                     </label>
                 </div>
-                <div class="adhd-yuki-hint">轻点任意一段即可将视线移到该段。</div>
+                <div class="adhd-yuki-hint">轻点聊天中任意一段，即可将视线移到该段。</div>
             </div>
 
             <div data-role="ruler-controls">
@@ -636,38 +697,16 @@ function initExtension() {
         });
     }
 
-    // 围绕视线锚点对称展开：1段=[i]，2段=[i-1,i]，3段=[i-1,i,i+1]，4段=[i-2..i+1]，5段=[i-2..i+2]
     function setFocusedRange(paras, anchorIdx, alignEnd = false) {
         if (!paras.length) return;
-        const count = clamp(Math.round(Number(settings.paraCount) || 1), 1, 5);
-        const maxIdx = paras.length - 1;
-        const safeAnchor = clamp(anchorIdx, 0, maxIdx);
-
-        let start;
-        let end;
-
-        if (alignEnd) {
-            end = safeAnchor;
-            start = Math.max(0, end - count + 1);
-        } else {
-            const before = Math.floor(count / 2);
-            start = safeAnchor - before;
-            end = start + count - 1;
-            if (start < 0) {
-                start = 0;
-                end = Math.min(maxIdx, count - 1);
-            }
-            if (end > maxIdx) {
-                end = maxIdx;
-                start = Math.max(0, end - count + 1);
-            }
-        }
+        const { start, end } = computeFocusedWindow(paras.length, anchorIdx, settings.paraCount, alignEnd);
+        const safeAnchor = clamp(anchorIdx, 0, paras.length - 1);
 
         const nextFocused = paras.slice(start, end + 1);
         const nextNear = [];
         if (settings.paraFeather) {
             if (start - 1 >= 0) nextNear.push(paras[start - 1]);
-            if (end + 1 <= maxIdx) nextNear.push(paras[end + 1]);
+            if (end + 1 < paras.length) nextNear.push(paras[end + 1]);
         }
 
         const sameFocused = nextFocused.length === focusedParas.length && nextFocused.every((el, i) => el === focusedParas[i]);
@@ -695,7 +734,6 @@ function initExtension() {
         const chatRect = chatEl.getBoundingClientRect();
         if (chatRect.height <= 0) return;
 
-        // 触底时从最后一段向前点亮 N 段
         const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
         if (maxScroll > 0 && maxScroll - chatEl.scrollTop <= 10) {
             for (let i = paras.length - 1; i >= 0; i -= 1) {
@@ -710,7 +748,6 @@ function initExtension() {
         const posRatio = clamp(Number(settings.paraPosition ?? DEFAULT_SETTINGS.paraPosition), 15, 85) / 100;
         const targetY = chatRect.top + chatRect.height * posRatio;
 
-        // 如果视线仍停留在当前锚点段落内，不切换（防止临界抖动）
         if (!skipHysteresis && lastAnchorPara && document.body.contains(lastAnchorPara)) {
             const curIdx = paras.indexOf(lastAnchorPara);
             if (curIdx >= 0) {
@@ -736,7 +773,6 @@ function initExtension() {
             }
             const center = rect.top + rect.height / 2;
             let dist = Math.abs(center - targetY);
-            // 在段间距空白区增加轻微滞后偏置，避免来回闪跳
             if (!skipHysteresis && p === lastAnchorPara) {
                 dist = Math.max(0, dist - 14);
             }
@@ -964,6 +1000,26 @@ function initExtension() {
         });
     }
 
+    function syncPhonePreview(root, paraPos, paraCount) {
+        const marker = root.querySelector('[data-role="phone-marker"]');
+        if (marker) {
+            marker.style.top = `${paraPos}%`;
+        }
+        const fakeParas = Array.from(root.querySelectorAll('[data-role="phone-para"]'));
+        if (!fakeParas.length) return;
+
+        const t = clamp((paraPos - 15) / (85 - 15), 0, 1);
+        const anchorIdx = Math.round(t * (fakeParas.length - 1));
+        const { start, end } = computeFocusedWindow(fakeParas.length, anchorIdx, paraCount, false);
+
+        fakeParas.forEach((el, i) => {
+            const isFocused = i >= start && i <= end;
+            const isNear = Boolean(settings.paraFeather) && (i === start - 1 || i === end + 1);
+            el.classList.toggle('is-focused', isFocused);
+            el.classList.toggle('is-near', !isFocused && isNear);
+        });
+    }
+
     function syncAllUI() {
         const colorHex = normalizeHexColor(settings.rulerColor);
         const fabSize = getFabSize(settings);
@@ -997,10 +1053,9 @@ function initExtension() {
                 btn.classList.toggle('is-active', Number(btn.dataset.count) === paraCount);
             });
 
-            const paraPosInput = root.querySelector('[data-role="para-pos"]');
             const paraPosVal = root.querySelector('[data-role="para-pos-val"]');
-            if (paraPosInput) paraPosInput.value = String(paraPos);
             if (paraPosVal) paraPosVal.textContent = `${paraPos}%`;
+            syncPhonePreview(root, paraPos, paraCount);
 
             const paraFeather = root.querySelector('[data-role="para-feather"]');
             if (paraFeather) paraFeather.checked = Boolean(settings.paraFeather);
@@ -1114,9 +1169,61 @@ function initExtension() {
             });
         });
 
-        q('para-pos')?.addEventListener('input', (e) => {
-            settings.paraPosition = Number(e.target.value);
-            settings.focusEnabled = true;
+        // 手机页面预览框：上下拖动或轻点调整聚光位置
+        const phoneScreen = q('phone-screen');
+        if (phoneScreen) {
+            let dragPid = null;
+
+            const updatePosFromEvent = (e) => {
+                const rect = phoneScreen.getBoundingClientRect();
+                if (rect.height <= 0) return;
+                const ratio = clamp((e.clientY - rect.top) / rect.height, 0.15, 0.85);
+                const nextPos = Math.round(ratio * 100);
+                if (nextPos === settings.paraPosition && settings.focusEnabled) return;
+
+                settings.paraPosition = nextPos;
+                settings.focusEnabled = true;
+                syncAllUI();
+                applyFocus(true);
+                if (settings.focusMode === 'paragraph' && !isSuspended) {
+                    pickParagraphsNearTarget(true);
+                }
+                saveSettings();
+            };
+
+            phoneScreen.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                e.preventDefault();
+                dragPid = e.pointerId;
+                try {
+                    phoneScreen.setPointerCapture(dragPid);
+                } catch {
+                    // 忽略
+                }
+                updatePosFromEvent(e);
+            });
+
+            phoneScreen.addEventListener('pointermove', (e) => {
+                if (e.pointerId !== dragPid) return;
+                updatePosFromEvent(e);
+            });
+
+            const stopPhoneDrag = (e) => {
+                if (e.pointerId !== dragPid) return;
+                try {
+                    phoneScreen.releasePointerCapture(dragPid);
+                } catch {
+                    // 忽略
+                }
+                dragPid = null;
+            };
+
+            phoneScreen.addEventListener('pointerup', stopPhoneDrag);
+            phoneScreen.addEventListener('pointercancel', stopPhoneDrag);
+        }
+
+        q('reset-para-pos')?.addEventListener('click', () => {
+            settings.paraPosition = DEFAULT_SETTINGS.paraPosition;
             syncAllUI();
             applyFocus(true);
             if (settings.focusMode === 'paragraph' && !isSuspended) {
