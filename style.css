@@ -12,7 +12,8 @@
 
     --adhd-yuki-dim-rgb: 45, 35, 34;
     --adhd-yuki-dim-opacity: 0.52;
-    --adhd-yuki-para-dim: 0.42;
+    --adhd-yuki-para-dim: 0.48;
+    --adhd-yuki-para-near: 0.72;
     --adhd-yuki-bottom-pad: 0px;
     --adhd-yuki-fab-opacity: 0.85;
     --adhd-yuki-fab-size: 40px;
@@ -84,10 +85,15 @@ body.adhd-yuki-bottom-pad-on:not(.adhd-yuki-typing) #chat {
     border-top: 1px solid rgba(189, 179, 177, 0.24);
 }
 
-/* ===== 整段聚光模式（保留原段落样式，无竖线无偏移） ===== */
+/* ===== 整段聚光模式（保留原段落样式 + 柔光渐变 + 丝滑缓动） ===== */
 body.adhd-yuki-para-focus #chat .mes_text p {
     opacity: var(--adhd-yuki-para-dim);
-    transition: opacity 0.16s ease;
+    transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity;
+}
+
+body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-near {
+    opacity: var(--adhd-yuki-para-near);
 }
 
 body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
@@ -422,7 +428,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     align-items: center;
     justify-content: space-between;
     min-height: 28px;
-    margin-top: 4px;
+    margin-top: 8px;
 }
 
 /* 提示文字 */

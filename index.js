@@ -20,6 +20,8 @@ const DEFAULT_SETTINGS = Object.freeze({
     focusEnabled: false,
     focusMode: 'paragraph', // 'paragraph' | 'ruler'
     paraCount: 1, // 1..5
+    paraPosition: 45, // % 视线位置
+    paraFeather: true, // 前后半亮柔光渐变
     paraAutoFollow: true,
     rulerColor: DEFAULT_RULER_COLOR,
     rulerHeight: 96,
@@ -344,6 +346,23 @@ function buildControlsMarkup(scope) {
                         <button type="button" class="adhd-yuki-seg-btn" data-role="para-count-btn" data-count="5">5</button>
                     </div>
                 </div>
+
+                <div class="adhd-yuki-control">
+                    <div class="adhd-yuki-control-meta">
+                        <span class="adhd-yuki-label">聚光位置</span>
+                        <span class="adhd-yuki-value" data-role="para-pos-val"></span>
+                    </div>
+                    <input class="adhd-yuki-range" data-role="para-pos" type="range" min="15" max="85" step="1" />
+                </div>
+
+                <div class="adhd-yuki-toggle-row">
+                    <span class="adhd-yuki-label">柔光渐变（前后半亮）</span>
+                    <label class="adhd-yuki-switch">
+                        <input type="checkbox" data-role="para-feather" />
+                        <span class="adhd-yuki-switch-track"></span>
+                    </label>
+                </div>
+
                 <div class="adhd-yuki-toggle-row">
                     <span class="adhd-yuki-label">随滑动自动切换</span>
                     <label class="adhd-yuki-switch">
@@ -351,7 +370,7 @@ function buildControlsMarkup(scope) {
                         <span class="adhd-yuki-switch-track"></span>
                     </label>
                 </div>
-                <div class="adhd-yuki-hint">轻点聊天中任意一段，即可从该段起连续点亮。</div>
+                <div class="adhd-yuki-hint">轻点任意一段即可将视线移到该段。</div>
             </div>
 
             <div data-role="ruler-controls">
@@ -490,6 +509,8 @@ function initExtension() {
     let isTyping = false;
     let isSuspended = false;
     let focusedParas = [];
+    let nearParas = [];
+    let lastAnchorPara = null;
     let manualTapUntil = 0;
     let rafId = null;
     let envRafId = null;
@@ -598,12 +619,12 @@ function initExtension() {
     }
 
     function clearFocusedParagraphs() {
-        if (focusedParas.length) {
-            focusedParas.forEach((el) => el.classList.remove('adhd-yuki-focused'));
-            focusedParas = [];
-        }
-        document.querySelectorAll('#chat .mes_text p.adhd-yuki-focused').forEach((el) => {
-            el.classList.remove('adhd-yuki-focused');
+        focusedParas.forEach((el) => el.classList.remove('adhd-yuki-focused'));
+        nearParas.forEach((el) => el.classList.remove('adhd-yuki-near'));
+        focusedParas = [];
+        nearParas = [];
+        document.querySelectorAll('#chat .mes_text p.adhd-yuki-focused, #chat .mes_text p.adhd-yuki-near').forEach((el) => {
+            el.classList.remove('adhd-yuki-focused', 'adhd-yuki-near');
         });
     }
 
@@ -615,26 +636,56 @@ function initExtension() {
         });
     }
 
-    function setFocusedRange(paras, startIdx, alignEnd = false) {
+    // 围绕视线锚点对称展开：1段=[i]，2段=[i-1,i]，3段=[i-1,i,i+1]，4段=[i-2..i+1]，5段=[i-2..i+2]
+    function setFocusedRange(paras, anchorIdx, alignEnd = false) {
         if (!paras.length) return;
         const count = clamp(Math.round(Number(settings.paraCount) || 1), 1, 5);
-        let start = clamp(startIdx, 0, paras.length - 1);
-        let end = Math.min(paras.length - 1, start + count - 1);
+        const maxIdx = paras.length - 1;
+        const safeAnchor = clamp(anchorIdx, 0, maxIdx);
+
+        let start;
+        let end;
+
         if (alignEnd) {
-            end = clamp(startIdx, 0, paras.length - 1);
+            end = safeAnchor;
             start = Math.max(0, end - count + 1);
+        } else {
+            const before = Math.floor(count / 2);
+            start = safeAnchor - before;
+            end = start + count - 1;
+            if (start < 0) {
+                start = 0;
+                end = Math.min(maxIdx, count - 1);
+            }
+            if (end > maxIdx) {
+                end = maxIdx;
+                start = Math.max(0, end - count + 1);
+            }
         }
 
-        const next = paras.slice(start, end + 1);
-        if (next.length === focusedParas.length && next.every((el, i) => el === focusedParas[i])) {
+        const nextFocused = paras.slice(start, end + 1);
+        const nextNear = [];
+        if (settings.paraFeather) {
+            if (start - 1 >= 0) nextNear.push(paras[start - 1]);
+            if (end + 1 <= maxIdx) nextNear.push(paras[end + 1]);
+        }
+
+        const sameFocused = nextFocused.length === focusedParas.length && nextFocused.every((el, i) => el === focusedParas[i]);
+        const sameNear = nextNear.length === nearParas.length && nextNear.every((el, i) => el === nearParas[i]);
+        if (sameFocused && sameNear) {
+            lastAnchorPara = paras[safeAnchor];
             return;
         }
+
         clearFocusedParagraphs();
-        next.forEach((el) => el.classList.add('adhd-yuki-focused'));
-        focusedParas = next;
+        nextFocused.forEach((el) => el.classList.add('adhd-yuki-focused'));
+        nextNear.forEach((el) => el.classList.add('adhd-yuki-near'));
+        focusedParas = nextFocused;
+        nearParas = nextNear;
+        lastAnchorPara = paras[safeAnchor];
     }
 
-    function pickParagraphsNearCenter() {
+    function pickParagraphsNearTarget(skipHysteresis = false) {
         const chatEl = getChatEl();
         if (!chatEl || isSuspended) return;
 
@@ -656,12 +707,27 @@ function initExtension() {
             }
         }
 
-        const targetY = chatRect.top + chatRect.height * 0.45;
+        const posRatio = clamp(Number(settings.paraPosition ?? DEFAULT_SETTINGS.paraPosition), 15, 85) / 100;
+        const targetY = chatRect.top + chatRect.height * posRatio;
+
+        // 如果视线仍停留在当前锚点段落内，不切换（防止临界抖动）
+        if (!skipHysteresis && lastAnchorPara && document.body.contains(lastAnchorPara)) {
+            const curIdx = paras.indexOf(lastAnchorPara);
+            if (curIdx >= 0) {
+                const curRect = lastAnchorPara.getBoundingClientRect();
+                if (curRect.top <= targetY && curRect.bottom >= targetY) {
+                    setFocusedRange(paras, curIdx, false);
+                    return;
+                }
+            }
+        }
+
         let bestIdx = -1;
         let bestDist = Infinity;
 
         for (let i = 0; i < paras.length; i += 1) {
-            const rect = paras[i].getBoundingClientRect();
+            const p = paras[i];
+            const rect = p.getBoundingClientRect();
             if (rect.bottom < chatRect.top || rect.top > chatRect.bottom) continue;
 
             if (rect.top <= targetY && rect.bottom >= targetY) {
@@ -669,7 +735,11 @@ function initExtension() {
                 break;
             }
             const center = rect.top + rect.height / 2;
-            const dist = Math.abs(center - targetY);
+            let dist = Math.abs(center - targetY);
+            // 在段间距空白区增加轻微滞后偏置，避免来回闪跳
+            if (!skipHysteresis && p === lastAnchorPara) {
+                dist = Math.max(0, dist - 14);
+            }
             if (dist < bestDist) {
                 bestDist = dist;
                 bestIdx = i;
@@ -729,10 +799,12 @@ function initExtension() {
         const colorHex = normalizeHexColor(settings.rulerColor);
         const dimOpacity = clamp(Number(settings.dimOpacity) || 0.52, 0.15, 0.85);
         const paraDim = clamp(1 - dimOpacity, 0.12, 0.85);
+        const paraNear = clamp(paraDim + (1 - paraDim) * 0.45, paraDim, 0.96);
 
         root.style.setProperty('--adhd-yuki-dim-rgb', hexToRgbString(colorHex));
         root.style.setProperty('--adhd-yuki-dim-opacity', String(dimOpacity));
         root.style.setProperty('--adhd-yuki-para-dim', String(paraDim));
+        root.style.setProperty('--adhd-yuki-para-near', String(paraNear));
 
         const rulerActive = !isSuspended && Boolean(settings.focusEnabled && settings.focusMode === 'ruler');
         const paraActive = !isSuspended && Boolean(settings.focusEnabled && settings.focusMode === 'paragraph');
@@ -743,6 +815,7 @@ function initExtension() {
 
         if (rulerActive) {
             clearFocusedParagraphs();
+            lastAnchorPara = null;
             updateRulerGeometry(instant);
         } else {
             rulerOverlay.classList.remove('is-active');
@@ -750,11 +823,20 @@ function initExtension() {
         }
 
         if (paraActive) {
-            if (!focusedParas.length || focusedParas.some((el) => !document.body.contains(el))) {
-                pickParagraphsNearCenter();
+            if (!lastAnchorPara || !document.body.contains(lastAnchorPara)) {
+                pickParagraphsNearTarget(true);
+            } else {
+                const paras = getAllChatParagraphs();
+                const anchorIdx = paras.indexOf(lastAnchorPara);
+                if (anchorIdx >= 0) {
+                    setFocusedRange(paras, anchorIdx, false);
+                } else {
+                    pickParagraphsNearTarget(true);
+                }
             }
         } else {
             clearFocusedParagraphs();
+            lastAnchorPara = null;
         }
     }
 
@@ -793,7 +875,7 @@ function initExtension() {
                 updateRulerGeometry(false);
             } else if (settings.focusMode === 'paragraph' && settings.paraAutoFollow) {
                 if (Date.now() >= manualTapUntil) {
-                    pickParagraphsNearCenter();
+                    pickParagraphsNearTarget(false);
                 }
             }
         });
@@ -813,7 +895,7 @@ function initExtension() {
             const paras = getAllChatParagraphs();
             const idx = paras.indexOf(para);
             if (idx < 0) return;
-            manualTapUntil = Date.now() + 400;
+            manualTapUntil = Date.now() + 450;
             setFocusedRange(paras, idx, false);
         });
     }
@@ -887,6 +969,7 @@ function initExtension() {
         const fabSize = getFabSize(settings);
         const fabOpacity = clamp(Number(settings.fabOpacity ?? DEFAULT_SETTINGS.fabOpacity), 0.15, 1);
         const paraCount = clamp(Math.round(Number(settings.paraCount) || 1), 1, 5);
+        const paraPos = clamp(Math.round(Number(settings.paraPosition ?? DEFAULT_SETTINGS.paraPosition)), 15, 85);
         const boldRatio = clamp(Number(settings.boldRatio ?? DEFAULT_SETTINGS.boldRatio), 0.1, 0.5);
         const iconUrl = settings.iconUrl || DEFAULT_ICON_URL;
 
@@ -913,6 +996,14 @@ function initExtension() {
             root.querySelectorAll('[data-role="para-count-btn"]').forEach((btn) => {
                 btn.classList.toggle('is-active', Number(btn.dataset.count) === paraCount);
             });
+
+            const paraPosInput = root.querySelector('[data-role="para-pos"]');
+            const paraPosVal = root.querySelector('[data-role="para-pos-val"]');
+            if (paraPosInput) paraPosInput.value = String(paraPos);
+            if (paraPosVal) paraPosVal.textContent = `${paraPos}%`;
+
+            const paraFeather = root.querySelector('[data-role="para-feather"]');
+            if (paraFeather) paraFeather.checked = Boolean(settings.paraFeather);
 
             const paraFollow = root.querySelector('[data-role="para-follow"]');
             if (paraFollow) paraFollow.checked = Boolean(settings.paraAutoFollow);
@@ -1011,11 +1102,11 @@ function initExtension() {
                 syncAllUI();
                 if (settings.focusMode === 'paragraph' && !isSuspended) {
                     const paras = getAllChatParagraphs();
-                    const anchor = focusedParas.length ? paras.indexOf(focusedParas[0]) : -1;
-                    if (anchor >= 0) {
-                        setFocusedRange(paras, anchor, false);
+                    const anchorIdx = lastAnchorPara ? paras.indexOf(lastAnchorPara) : -1;
+                    if (anchorIdx >= 0) {
+                        setFocusedRange(paras, anchorIdx, false);
                     } else {
-                        pickParagraphsNearCenter();
+                        pickParagraphsNearTarget(true);
                     }
                 }
                 applyFocus(true);
@@ -1023,10 +1114,28 @@ function initExtension() {
             });
         });
 
+        q('para-pos')?.addEventListener('input', (e) => {
+            settings.paraPosition = Number(e.target.value);
+            settings.focusEnabled = true;
+            syncAllUI();
+            applyFocus(true);
+            if (settings.focusMode === 'paragraph' && !isSuspended) {
+                pickParagraphsNearTarget(true);
+            }
+            saveSettings();
+        });
+
+        q('para-feather')?.addEventListener('change', (e) => {
+            settings.paraFeather = e.target.checked;
+            syncAllUI();
+            applyFocus(true);
+            saveSettings();
+        });
+
         q('para-follow')?.addEventListener('change', (e) => {
             settings.paraAutoFollow = e.target.checked;
             syncAllUI();
-            if (settings.paraAutoFollow) pickParagraphsNearCenter();
+            if (settings.paraAutoFollow) pickParagraphsNearTarget(true);
             saveSettings();
         });
 
@@ -1291,6 +1400,7 @@ function initExtension() {
     };
 
     eventSource.on(event_types.CHAT_CHANGED, () => {
+        lastAnchorPara = null;
         bindChatScrollListener();
         scheduleEnvironmentCheck();
     });
