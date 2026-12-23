@@ -1,11 +1,11 @@
 {
-  "display_name": "ADHD-reader by yuki",
-  "loading_order": 100,
-  "requires": [],
-  "optional": [],
-  "js": "index.js",
-  "css": "style.css",
-  "author": "yuki",
-  "version": "0.1.0",
-  "auto_update": false
+    "display_name": "ADHD-reader by yuki",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "yuki",
+    "version": "0.2.0",
+    "auto_update": false
 }

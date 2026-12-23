@@ -1,119 +1,178 @@
 const MODULE_NAME = 'adhd_reader_yuki';
 const DEFAULT_ICON_URL = 'https://pub-48dc71658f41402c99bcd8033a8a0b60.r2.dev/a51809f2clccf6be3ed8afdbc8009f8a.png';
 const EDGE_MARGIN = 8;
-const FAB_SIZE = 48;
+const FAB_SIZE = 52;
 
 const DEFAULT_SETTINGS = Object.freeze({
-  iconUrl: DEFAULT_ICON_URL,
-  fabSide: 'right',
-  fabYRatio: 0.65,
+    iconUrl: DEFAULT_ICON_URL,
+    fabSide: 'right',
+    fabYRatio: 0.65,
+    spacingEnabled: false,
+    lineHeight: 1.85,
+    paraGap: 1.0,
 });
 
 function getSettings() {
-  const { extensionSettings } = SillyTavern.getContext();
-  if (!extensionSettings[MODULE_NAME]) {
-    extensionSettings[MODULE_NAME] = { ...DEFAULT_SETTINGS };
-  }
-  for (const key of Object.keys(DEFAULT_SETTINGS)) {
-    if (!Object.hasOwn(extensionSettings[MODULE_NAME], key)) {
-      extensionSettings[MODULE_NAME][key] = DEFAULT_SETTINGS[key];
+    const { extensionSettings } = SillyTavern.getContext();
+    if (!extensionSettings[MODULE_NAME]) {
+        extensionSettings[MODULE_NAME] = { ...DEFAULT_SETTINGS };
     }
-  }
-  return extensionSettings[MODULE_NAME];
+    for (const key of Object.keys(DEFAULT_SETTINGS)) {
+        if (!Object.hasOwn(extensionSettings[MODULE_NAME], key)) {
+            extensionSettings[MODULE_NAME][key] = DEFAULT_SETTINGS[key];
+        }
+    }
+    return extensionSettings[MODULE_NAME];
 }
 
 function saveSettings() {
-  const { saveSettingsDebounced } = SillyTavern.getContext();
-  saveSettingsDebounced();
+    const { saveSettingsDebounced } = SillyTavern.getContext();
+    saveSettingsDebounced();
 }
 
 function isValidIconUrl(url) {
-  return /^https?:\/\//i.test(url) || /^data:image\//i.test(url);
+    return /^https?:\/\//i.test(url) || /^data:image\//i.test(url);
 }
 
-function applyImage(imgEl, fallbackEl, url) {
-  const cleanUrl = (url || '').trim();
-  if (!isValidIconUrl(cleanUrl)) {
-    imgEl.style.display = 'none';
-    imgEl.removeAttribute('src');
-    if (fallbackEl) fallbackEl.style.display = 'flex';
-    return;
-  }
+function applyImage(containerEl, imgEl, fallbackEl, url) {
+    const cleanUrl = (url || '').trim();
+    if (!isValidIconUrl(cleanUrl)) {
+        imgEl.style.display = 'none';
+        imgEl.removeAttribute('src');
+        if (fallbackEl) fallbackEl.style.display = 'flex';
+        if (containerEl) containerEl.classList.add('is-fallback');
+        return;
+    }
 
-  if (imgEl.getAttribute('src') === cleanUrl && imgEl.complete && imgEl.naturalWidth > 0) {
-    imgEl.style.display = 'block';
-    if (fallbackEl) fallbackEl.style.display = 'none';
-    return;
-  }
+    if (imgEl.getAttribute('src') === cleanUrl && imgEl.complete && imgEl.naturalWidth > 0) {
+        imgEl.style.display = 'block';
+        if (fallbackEl) fallbackEl.style.display = 'none';
+        if (containerEl) containerEl.classList.remove('is-fallback');
+        return;
+    }
 
-  imgEl.onload = () => {
-    imgEl.style.display = 'block';
-    if (fallbackEl) fallbackEl.style.display = 'none';
-  };
-  imgEl.onerror = () => {
-    imgEl.style.display = 'none';
-    if (fallbackEl) fallbackEl.style.display = 'flex';
-  };
-  imgEl.src = cleanUrl;
+    imgEl.onload = () => {
+        imgEl.style.display = 'block';
+        if (fallbackEl) fallbackEl.style.display = 'none';
+        if (containerEl) containerEl.classList.remove('is-fallback');
+    };
+    imgEl.onerror = () => {
+        imgEl.style.display = 'none';
+        if (fallbackEl) fallbackEl.style.display = 'flex';
+        if (containerEl) containerEl.classList.add('is-fallback');
+    };
+    imgEl.src = cleanUrl;
+}
+
+function applySpacing(settings) {
+    const root = document.documentElement;
+    root.style.setProperty('--adhd-yuki-line-height', String(settings.lineHeight));
+    root.style.setProperty('--adhd-yuki-para-gap', `${settings.paraGap}em`);
+    document.body.classList.toggle('adhd-yuki-spacing-on', Boolean(settings.spacingEnabled));
 }
 
 function clamp(value, min, max) {
-  return Math.min(Math.max(value, min), max);
+    return Math.min(Math.max(value, min), max);
 }
 
 function positionFab(fab, settings) {
-  const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - FAB_SIZE - EDGE_MARGIN);
-  const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - FAB_SIZE - EDGE_MARGIN);
-  const top = clamp(window.innerHeight * settings.fabYRatio - FAB_SIZE / 2, EDGE_MARGIN, maxTop);
-  const left = settings.fabSide === 'left' ? EDGE_MARGIN : maxLeft;
+    const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - FAB_SIZE - EDGE_MARGIN);
+    const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - FAB_SIZE - EDGE_MARGIN);
+    const top = clamp(window.innerHeight * settings.fabYRatio - FAB_SIZE / 2, EDGE_MARGIN, maxTop);
+    const left = settings.fabSide === 'left' ? EDGE_MARGIN : maxLeft;
 
-  fab.style.top = `${top}px`;
-  fab.style.left = `${left}px`;
+    fab.style.top = `${top}px`;
+    fab.style.left = `${left}px`;
 }
 
 function initExtension() {
-  if (document.getElementById('adhd-yuki-fab')) return;
+    if (document.getElementById('adhd-yuki-fab')) return;
 
-  const settings = getSettings();
+    const settings = getSettings();
+    applySpacing(settings);
 
-  // 1. 创建悬浮球
-  const fab = document.createElement('button');
-  fab.id = 'adhd-yuki-fab';
-  fab.type = 'button';
-  fab.title = 'ADHD-reader by yuki';
-  fab.setAttribute('aria-label', '打开 ADHD-reader 设置');
-  fab.draggable = false;
+    // 1. 纯 PNG 悬浮图标
+    const fab = document.createElement('button');
+    fab.id = 'adhd-yuki-fab';
+    fab.type = 'button';
+    fab.title = 'ADHD-reader by yuki';
+    fab.setAttribute('aria-label', '打开 ADHD-reader 设置');
+    fab.draggable = false;
 
-  const fabImg = document.createElement('img');
-  fabImg.alt = 'ADHD-reader';
-  fabImg.draggable = false;
+    const fabImg = document.createElement('img');
+    fabImg.alt = 'ADHD-reader';
+    fabImg.draggable = false;
 
-  const fabFallback = document.createElement('span');
-  fabFallback.id = 'adhd-yuki-fab-fallback';
-  fabFallback.textContent = 'A';
+    const fabFallback = document.createElement('span');
+    fabFallback.id = 'adhd-yuki-fab-fallback';
+    fabFallback.textContent = 'A';
 
-  fab.append(fabImg, fabFallback);
+    fab.append(fabImg, fabFallback);
 
-  // 2. 创建遮罩和底部设置面板
-  const backdrop = document.createElement('div');
-  backdrop.id = 'adhd-yuki-backdrop';
+    // 2. 遮罩与设置面板
+    const backdrop = document.createElement('div');
+    backdrop.id = 'adhd-yuki-backdrop';
 
-  const panel = document.createElement('div');
-  panel.id = 'adhd-yuki-panel';
-  panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'ADHD-reader by yuki 设置');
-  panel.innerHTML = `
+    const panel = document.createElement('div');
+    panel.id = 'adhd-yuki-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'ADHD-reader by yuki 设置');
+    panel.innerHTML = `
         <div class="adhd-yuki-header">
             <span class="adhd-yuki-title">ADHD-reader by yuki</span>
             <button type="button" class="adhd-yuki-close" aria-label="关闭">×</button>
         </div>
 
         <div class="adhd-yuki-section">
-            <label class="adhd-yuki-label" for="adhd-yuki-icon-input">悬浮球图标链接</label>
+            <div class="adhd-yuki-section-head">
+                <span class="adhd-yuki-section-title">排版间距</span>
+                <label class="adhd-yuki-switch" aria-label="启用排版间距">
+                    <input type="checkbox" id="adhd-yuki-spacing-toggle" />
+                    <span class="adhd-yuki-switch-track"></span>
+                </label>
+            </div>
+
+            <div class="adhd-yuki-control">
+                <div class="adhd-yuki-control-meta">
+                    <label class="adhd-yuki-label" for="adhd-yuki-line-height">行间距</label>
+                    <span id="adhd-yuki-line-height-val" class="adhd-yuki-value"></span>
+                </div>
+                <input
+                    id="adhd-yuki-line-height"
+                    class="adhd-yuki-range"
+                    type="range"
+                    min="1.2"
+                    max="2.8"
+                    step="0.05"
+                />
+            </div>
+
+            <div class="adhd-yuki-control">
+                <div class="adhd-yuki-control-meta">
+                    <label class="adhd-yuki-label" for="adhd-yuki-para-gap">段间距</label>
+                    <span id="adhd-yuki-para-gap-val" class="adhd-yuki-value"></span>
+                </div>
+                <input
+                    id="adhd-yuki-para-gap"
+                    class="adhd-yuki-range"
+                    type="range"
+                    min="0"
+                    max="2.4"
+                    step="0.1"
+                />
+            </div>
+
+            <button type="button" id="adhd-yuki-reset-spacing" class="adhd-yuki-btn is-full">恢复默认间距</button>
+        </div>
+
+        <div class="adhd-yuki-section">
+            <div class="adhd-yuki-section-head">
+                <span class="adhd-yuki-section-title">悬浮图标</span>
+            </div>
             <div class="adhd-yuki-icon-row">
-                <div class="adhd-yuki-preview">
+                <div class="adhd-yuki-preview" id="adhd-yuki-preview-box">
                     <img id="adhd-yuki-preview-img" alt="图标预览" />
-                    <span id="adhd-yuki-preview-fallback" style="display:none;font-weight:700;">A</span>
+                    <span id="adhd-yuki-preview-fallback">A</span>
                 </div>
                 <input
                     id="adhd-yuki-icon-input"
@@ -130,168 +189,217 @@ function initExtension() {
             <div id="adhd-yuki-status" class="adhd-yuki-status"></div>
         </div>
 
-        <div class="adhd-yuki-roadmap">
-            已就绪：悬浮球 + 自定义图标<br />
-            下一步接入：行距/段间距 → 双模式阅读尺/整段聚光灯 → 中文随机加粗
+        <div class="adhd-yuki-footer-note">
+            下一步：双模式阅读尺 / 整段聚光灯 · 中文随机加粗
         </div>
     `;
 
-  document.body.append(fab, backdrop, panel);
+    document.body.append(fab, backdrop, panel);
 
-  // 3. 初始化图标与位置
-  const closeBtn = panel.querySelector('.adhd-yuki-close');
-  const iconInput = panel.querySelector('#adhd-yuki-icon-input');
-  const previewImg = panel.querySelector('#adhd-yuki-preview-img');
-  const previewFallback = panel.querySelector('#adhd-yuki-preview-fallback');
-  const saveIconBtn = panel.querySelector('#adhd-yuki-save-icon');
-  const resetIconBtn = panel.querySelector('#adhd-yuki-reset-icon');
-  const statusEl = panel.querySelector('#adhd-yuki-status');
+    // 3. 获取控件引用
+    const closeBtn = panel.querySelector('.adhd-yuki-close');
+    const spacingToggle = panel.querySelector('#adhd-yuki-spacing-toggle');
+    const lineHeightInput = panel.querySelector('#adhd-yuki-line-height');
+    const lineHeightVal = panel.querySelector('#adhd-yuki-line-height-val');
+    const paraGapInput = panel.querySelector('#adhd-yuki-para-gap');
+    const paraGapVal = panel.querySelector('#adhd-yuki-para-gap-val');
+    const resetSpacingBtn = panel.querySelector('#adhd-yuki-reset-spacing');
 
-  function setStatus(text, isError = false) {
-    statusEl.textContent = text;
-    statusEl.classList.toggle('is-error', isError);
-  }
+    const iconInput = panel.querySelector('#adhd-yuki-icon-input');
+    const previewBox = panel.querySelector('#adhd-yuki-preview-box');
+    const previewImg = panel.querySelector('#adhd-yuki-preview-img');
+    const previewFallback = panel.querySelector('#adhd-yuki-preview-fallback');
+    const saveIconBtn = panel.querySelector('#adhd-yuki-save-icon');
+    const resetIconBtn = panel.querySelector('#adhd-yuki-reset-icon');
+    const statusEl = panel.querySelector('#adhd-yuki-status');
 
-  function refreshIcons(url) {
-    applyImage(fabImg, fabFallback, url);
-    applyImage(previewImg, previewFallback, url);
-  }
-
-  iconInput.value = settings.iconUrl || DEFAULT_ICON_URL;
-  refreshIcons(settings.iconUrl || DEFAULT_ICON_URL);
-  positionFab(fab, settings);
-
-  // 4. 面板开关逻辑
-  function openPanel() {
-    backdrop.classList.add('is-open');
-    panel.classList.add('is-open');
-  }
-
-  function closePanel() {
-    backdrop.classList.remove('is-open');
-    panel.classList.remove('is-open');
-  }
-
-  function togglePanel() {
-    if (panel.classList.contains('is-open')) {
-      closePanel();
-    } else {
-      openPanel();
-    }
-  }
-
-  backdrop.addEventListener('click', closePanel);
-  closeBtn.addEventListener('click', closePanel);
-
-  // 防止在输入框里打字时触发酒馆快捷键
-  iconInput.addEventListener('keydown', e => {
-    e.stopPropagation();
-  });
-
-  // 输入时实时预览图标
-  iconInput.addEventListener('input', () => {
-    const val = iconInput.value.trim();
-    applyImage(previewImg, previewFallback, val || DEFAULT_ICON_URL);
-    setStatus('');
-  });
-
-  // 保存自定义图标
-  saveIconBtn.addEventListener('click', () => {
-    const val = iconInput.value.trim();
-    if (!val) {
-      setStatus('请先粘贴图片链接，或点击“恢复默认”', true);
-      return;
-    }
-    if (!isValidIconUrl(val)) {
-      setStatus('链接格式不对，需要以 https:// 或 http:// 开头', true);
-      return;
-    }
-    settings.iconUrl = val;
-    refreshIcons(val);
-    saveSettings();
-    setStatus('已保存新图标！');
-  });
-
-  // 恢复默认图标
-  resetIconBtn.addEventListener('click', () => {
-    settings.iconUrl = DEFAULT_ICON_URL;
-    iconInput.value = DEFAULT_ICON_URL;
-    refreshIcons(DEFAULT_ICON_URL);
-    saveSettings();
-    setStatus('已恢复默认图标');
-  });
-
-  // 5. 悬浮球拖动 + 自动贴边（兼容手机触摸与电脑鼠标）
-  let pointerId = null;
-  let startX = 0;
-  let startY = 0;
-  let originLeft = 0;
-  let originTop = 0;
-  let moved = false;
-
-  fab.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    pointerId = e.pointerId;
-    startX = e.clientX;
-    startY = e.clientY;
-    const rect = fab.getBoundingClientRect();
-    originLeft = rect.left;
-    originTop = rect.top;
-    moved = false;
-    fab.classList.add('is-dragging');
-    try {
-      fab.setPointerCapture(pointerId);
-    } catch {
-      // 忽略不支持的情况
-    }
-  });
-
-  fab.addEventListener('pointermove', e => {
-    if (e.pointerId !== pointerId) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    if (!moved && Math.hypot(dx, dy) > 6) {
-      moved = true;
-    }
-    if (!moved) return;
-
-    const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - FAB_SIZE - EDGE_MARGIN);
-    const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - FAB_SIZE - EDGE_MARGIN);
-    fab.style.left = `${clamp(originLeft + dx, EDGE_MARGIN, maxLeft)}px`;
-    fab.style.top = `${clamp(originTop + dy, EDGE_MARGIN, maxTop)}px`;
-  });
-
-  function endDrag(e) {
-    if (e.pointerId !== pointerId) return;
-    fab.classList.remove('is-dragging');
-    try {
-      fab.releasePointerCapture(pointerId);
-    } catch {
-      // 忽略
-    }
-    pointerId = null;
-
-    if (!moved) {
-      togglePanel();
-      return;
+    function setStatus(text, isError = false) {
+        statusEl.textContent = text;
+        statusEl.classList.toggle('is-error', isError);
     }
 
-    const rect = fab.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    settings.fabSide = centerX < window.innerWidth / 2 ? 'left' : 'right';
-    settings.fabYRatio = clamp(centerY / window.innerHeight, 0.08, 0.92);
+    function syncSpacingUI() {
+        spacingToggle.checked = Boolean(settings.spacingEnabled);
+        lineHeightInput.value = String(settings.lineHeight);
+        lineHeightVal.textContent = Number(settings.lineHeight).toFixed(2);
+        paraGapInput.value = String(settings.paraGap);
+        paraGapVal.textContent = `${Number(settings.paraGap).toFixed(1)}em`;
+    }
+
+    function refreshIcons(url) {
+        applyImage(fab, fabImg, fabFallback, url);
+        applyImage(previewBox, previewImg, previewFallback, url);
+    }
+
+    syncSpacingUI();
+    iconInput.value = settings.iconUrl || DEFAULT_ICON_URL;
+    refreshIcons(settings.iconUrl || DEFAULT_ICON_URL);
     positionFab(fab, settings);
-    saveSettings();
-  }
 
-  fab.addEventListener('pointerup', endDrag);
-  fab.addEventListener('pointercancel', endDrag);
+    // 4. 面板开关
+    function openPanel() {
+        backdrop.classList.add('is-open');
+        panel.classList.add('is-open');
+    }
 
-  // 手机旋转或键盘弹出时防止球跑出屏幕
-  window.addEventListener('resize', () => {
-    positionFab(fab, settings);
-  });
+    function closePanel() {
+        backdrop.classList.remove('is-open');
+        panel.classList.remove('is-open');
+    }
+
+    function togglePanel() {
+        if (panel.classList.contains('is-open')) {
+            closePanel();
+        } else {
+            openPanel();
+        }
+    }
+
+    backdrop.addEventListener('click', closePanel);
+    closeBtn.addEventListener('click', closePanel);
+
+    // 5. 排版间距交互
+    spacingToggle.addEventListener('change', () => {
+        settings.spacingEnabled = spacingToggle.checked;
+        applySpacing(settings);
+        saveSettings();
+    });
+
+    lineHeightInput.addEventListener('input', () => {
+        settings.lineHeight = Number(lineHeightInput.value);
+        if (!settings.spacingEnabled) {
+            settings.spacingEnabled = true;
+            spacingToggle.checked = true;
+        }
+        lineHeightVal.textContent = settings.lineHeight.toFixed(2);
+        applySpacing(settings);
+        saveSettings();
+    });
+
+    paraGapInput.addEventListener('input', () => {
+        settings.paraGap = Number(paraGapInput.value);
+        if (!settings.spacingEnabled) {
+            settings.spacingEnabled = true;
+            spacingToggle.checked = true;
+        }
+        paraGapVal.textContent = `${settings.paraGap.toFixed(1)}em`;
+        applySpacing(settings);
+        saveSettings();
+    });
+
+    resetSpacingBtn.addEventListener('click', () => {
+        settings.lineHeight = DEFAULT_SETTINGS.lineHeight;
+        settings.paraGap = DEFAULT_SETTINGS.paraGap;
+        syncSpacingUI();
+        applySpacing(settings);
+        saveSettings();
+    });
+
+    // 6. 图标交互
+    iconInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+    });
+
+    iconInput.addEventListener('input', () => {
+        const val = iconInput.value.trim();
+        applyImage(previewBox, previewImg, previewFallback, val || DEFAULT_ICON_URL);
+        setStatus('');
+    });
+
+    saveIconBtn.addEventListener('click', () => {
+        const val = iconInput.value.trim();
+        if (!val) {
+            setStatus('请先粘贴图片链接，或点击恢复默认', true);
+            return;
+        }
+        if (!isValidIconUrl(val)) {
+            setStatus('链接格式不正确，需要以 https:// 或 http:// 开头', true);
+            return;
+        }
+        settings.iconUrl = val;
+        refreshIcons(val);
+        saveSettings();
+        setStatus('已保存');
+    });
+
+    resetIconBtn.addEventListener('click', () => {
+        settings.iconUrl = DEFAULT_ICON_URL;
+        iconInput.value = DEFAULT_ICON_URL;
+        refreshIcons(DEFAULT_ICON_URL);
+        saveSettings();
+        setStatus('已恢复默认图标');
+    });
+
+    // 7. 悬浮图标拖动与贴边
+    let pointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let originLeft = 0;
+    let originTop = 0;
+    let moved = false;
+
+    fab.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        pointerId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
+        const rect = fab.getBoundingClientRect();
+        originLeft = rect.left;
+        originTop = rect.top;
+        moved = false;
+        fab.classList.add('is-dragging');
+        try {
+            fab.setPointerCapture(pointerId);
+        } catch {
+            // 忽略不支持的情况
+        }
+    });
+
+    fab.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== pointerId) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 6) {
+            moved = true;
+        }
+        if (!moved) return;
+
+        const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - FAB_SIZE - EDGE_MARGIN);
+        const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - FAB_SIZE - EDGE_MARGIN);
+        fab.style.left = `${clamp(originLeft + dx, EDGE_MARGIN, maxLeft)}px`;
+        fab.style.top = `${clamp(originTop + dy, EDGE_MARGIN, maxTop)}px`;
+    });
+
+    function endDrag(e) {
+        if (e.pointerId !== pointerId) return;
+        fab.classList.remove('is-dragging');
+        try {
+            fab.releasePointerCapture(pointerId);
+        } catch {
+            // 忽略
+        }
+        pointerId = null;
+
+        if (!moved) {
+            togglePanel();
+            return;
+        }
+
+        const rect = fab.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        settings.fabSide = centerX < window.innerWidth / 2 ? 'left' : 'right';
+        settings.fabYRatio = clamp(centerY / window.innerHeight, 0.08, 0.92);
+        positionFab(fab, settings);
+        saveSettings();
+    }
+
+    fab.addEventListener('pointerup', endDrag);
+    fab.addEventListener('pointercancel', endDrag);
+
+    window.addEventListener('resize', () => {
+        positionFab(fab, settings);
+    });
 }
 
 const { eventSource, event_types } = SillyTavern.getContext();
