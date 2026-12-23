@@ -15,6 +15,7 @@
     --adhd-yuki-para-dim: 0.42;
     --adhd-yuki-bottom-pad: 0px;
     --adhd-yuki-fab-opacity: 0.85;
+    --adhd-yuki-fab-size: 38px;
 }
 
 /* ===== 聊天排版间距（仅在聊天页且开启时生效） ===== */
@@ -31,6 +32,11 @@ body.adhd-yuki-spacing-on #chat .mes_text p {
 
 body.adhd-yuki-spacing-on #chat .mes_text p:last-child {
     margin-bottom: 0 !important;
+}
+
+/* ===== 中文随机加粗（仅在聊天页且开启时生效） ===== */
+body.adhd-yuki-bold-on #chat .mes_text .adhd-yuki-bold {
+    font-weight: 700 !important;
 }
 
 /* ===== 阅读尺模式：底部透明留白（打字时自动收起） ===== */
@@ -92,8 +98,8 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
 #adhd-yuki-fab {
     position: fixed;
     z-index: 9000;
-    width: 52px;
-    height: 52px;
+    width: var(--adhd-yuki-fab-size);
+    height: var(--adhd-yuki-fab-size);
     padding: 0;
     margin: 0;
     border: none;
@@ -113,7 +119,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     transition: left 0.18s ease, top 0.18s ease, opacity 0.15s ease;
 }
 
-#adhd-yuki-fab.is-suspended {
+#adhd-yuki-fab.is-hidden {
     display: none !important;
 }
 
@@ -145,9 +151,8 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     align-items: center;
     justify-content: center;
     color: var(--adhd-blush);
-    font-size: 16px;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.04em;
     pointer-events: none;
 }
 
@@ -195,7 +200,10 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
 
 #adhd-yuki-panel *,
 #adhd-yuki-panel *::before,
-#adhd-yuki-panel *::after {
+#adhd-yuki-panel *::after,
+#adhd-yuki-ext-settings *,
+#adhd-yuki-ext-settings *::before,
+#adhd-yuki-ext-settings *::after {
     box-sizing: border-box;
 }
 
@@ -254,6 +262,10 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     border-bottom: 1px solid var(--adhd-line);
 }
 
+.adhd-yuki-section:last-child {
+    border-bottom: none;
+}
+
 .adhd-yuki-section-head {
     display: flex;
     align-items: center;
@@ -309,6 +321,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     flex-shrink: 0;
     width: 56px;
     height: 24px;
+    margin: 0;
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
@@ -379,7 +392,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 28px;
+    min-height: 30px;
     margin-top: 4px;
 }
 
@@ -649,9 +662,40 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     opacity: 1;
 }
 
-.adhd-yuki-footer-note {
-    padding-top: 12px;
+/* ===== 酒馆“扩展”页面的独立设置卡片 ===== */
+#adhd-yuki-ext-settings {
+    margin-bottom: 8px;
+}
+
+#adhd-yuki-ext-settings .adhd-yuki-ext-body {
+    margin-top: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--adhd-line-strong);
+    border-radius: 2px;
+    background: var(--adhd-cocoa);
+    color: var(--adhd-blush);
+    font-size: 13px;
+}
+
+#adhd-yuki-ext-settings .adhd-yuki-ext-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    border-bottom: 1px solid var(--adhd-line);
+}
+
+#adhd-yuki-ext-settings .adhd-yuki-ext-row:last-of-type {
+    border-bottom: none;
+}
+
+#adhd-yuki-ext-settings .adhd-yuki-ext-actions {
+    margin-top: 10px;
+}
+
+#adhd-yuki-ext-settings .adhd-yuki-ext-note {
+    margin-top: 8px;
     font-size: 12px;
-    color: rgba(189, 179, 177, 0.58);
-    letter-spacing: 0.02em;
+    line-height: 1.5;
+    color: rgba(189, 179, 177, 0.65);
 }

@@ -2,9 +2,17 @@ const MODULE_NAME = 'adhd_reader_yuki';
 const DEFAULT_ICON_URL = 'https://pub-48dc71658f41402c99bcd8033a8a0b60.r2.dev/a51809f2clccf6be3ed8afdbc8009f8a.png';
 const DEFAULT_RULER_COLOR = '#2d2322';
 const EDGE_MARGIN = 8;
-const FAB_SIZE = 52;
+
+const SKIP_BOLD_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'CODE', 'PRE', 'TEXTAREA', 'INPUT', 'BUTTON', 'SELECT',
+    'STRONG', 'B', 'RT', 'RP',
+]);
+const CJK_CHAR_RE = /[\u4e00-\u9fff]/;
 
 const DEFAULT_SETTINGS = Object.freeze({
+    extensionEnabled: true,
+    fabEnabled: true,
+    fabSize: 38,
     iconUrl: DEFAULT_ICON_URL,
     fabOpacity: 0.85,
     fabSide: 'right',
@@ -20,6 +28,10 @@ const DEFAULT_SETTINGS = Object.freeze({
     dimOpacity: 0.52,
     bottomPadEnabled: true,
     paraAutoFollow: true,
+    paraCount: 1,
+    boldEnabled: false,
+    boldRatio: 0.25,
+    boldSeed: 1,
 });
 
 function getSettings() {
@@ -38,6 +50,14 @@ function getSettings() {
 function saveSettings() {
     const { saveSettingsDebounced } = SillyTavern.getContext();
     saveSettingsDebounced();
+}
+
+function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
+}
+
+function getFabSize(settings) {
+    return clamp(Number(settings.fabSize ?? DEFAULT_SETTINGS.fabSize), 24, 64);
 }
 
 function isValidIconUrl(url) {
@@ -88,32 +108,169 @@ function applyImage(containerEl, imgEl, fallbackEl, url) {
     imgEl.src = cleanUrl;
 }
 
-function clamp(value, min, max) {
-    return Math.min(Math.max(value, min), max);
-}
-
-function applyFabOpacity(settings) {
+function applyFabStyle(settings) {
     const opacity = clamp(Number(settings.fabOpacity ?? DEFAULT_SETTINGS.fabOpacity), 0.15, 1);
+    const size = getFabSize(settings);
     document.documentElement.style.setProperty('--adhd-yuki-fab-opacity', String(opacity));
+    document.documentElement.style.setProperty('--adhd-yuki-fab-size', `${size}px`);
 }
 
-function applySpacing(settings, suspended = false) {
+function applySpacing(settings, active) {
     const root = document.documentElement;
     root.style.setProperty('--adhd-yuki-line-height', String(settings.lineHeight));
     root.style.setProperty('--adhd-yuki-para-gap', `${settings.paraGap}em`);
-    document.body.classList.toggle('adhd-yuki-spacing-on', !suspended && Boolean(settings.spacingEnabled));
+    document.body.classList.toggle('adhd-yuki-spacing-on', active && Boolean(settings.spacingEnabled));
 }
 
 function positionFab(fab, settings) {
-    const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - FAB_SIZE - EDGE_MARGIN);
-    const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - FAB_SIZE - EDGE_MARGIN);
-    const top = clamp(window.innerHeight * settings.fabYRatio - FAB_SIZE / 2, EDGE_MARGIN, maxTop);
+    const size = getFabSize(settings);
+    const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - size - EDGE_MARGIN);
+    const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - size - EDGE_MARGIN);
+    const top = clamp(window.innerHeight * settings.fabYRatio - size / 2, EDGE_MARGIN, maxTop);
     const left = settings.fabSide === 'left' ? EDGE_MARGIN : maxLeft;
 
     fab.style.top = `${top}px`;
     fab.style.left = `${left}px`;
 }
 
+/* ===== 中文随机加粗（固定种子不闪烁，关闭即完全还原） ===== */
+function hashString(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i += 1) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+}
+
+function rand01(baseSeed, nodeIdx, charIdx) {
+    let x = (baseSeed + Math.imul(nodeIdx + 1, 0x9e3779b1) + Math.imul(charIdx + 1, 0x85ebca6b)) >>> 0;
+    x ^= x >>> 16;
+    x = Math.imul(x, 0x7feb352d) >>> 0;
+    x ^= x >>> 15;
+    x = Math.imul(x, 0x846ca68b) >>> 0;
+    x ^= x >>> 16;
+    return (x >>> 0) / 4294967296;
+}
+
+function unwrapBoldInContainer(container) {
+    const spans = container.querySelectorAll('span.adhd-yuki-bold');
+    if (spans.length === 0) {
+        delete container.dataset.adhdYukiBoldKey;
+        return;
+    }
+    const parents = new Set();
+    for (const span of spans) {
+        const parent = span.parentNode;
+        if (!parent) continue;
+        parents.add(parent);
+        parent.replaceChild(document.createTextNode(span.textContent || ''), span);
+    }
+    for (const parent of parents) {
+        parent.normalize();
+    }
+    delete container.dataset.adhdYukiBoldKey;
+}
+
+function shouldSkipTextNode(node, rootEl) {
+    let cur = node.parentElement;
+    while (cur && cur !== rootEl) {
+        if (SKIP_BOLD_TAGS.has(cur.tagName)) return true;
+        if (cur.classList && cur.classList.contains('adhd-yuki-bold')) return true;
+        cur = cur.parentElement;
+    }
+    return false;
+}
+
+function applyBoldToMessageText(mesText, settings, force = false) {
+    const ratio = clamp(Number(settings.boldRatio ?? DEFAULT_SETTINGS.boldRatio), 0.1, 0.5);
+    const seed = Number(settings.boldSeed ?? DEFAULT_SETTINGS.boldSeed);
+    const key = `${ratio.toFixed(2)}:${seed}`;
+
+    if (!force && mesText.dataset.adhdYukiBoldKey === key) return;
+
+    unwrapBoldInContainer(mesText);
+
+    const mesEl = mesText.closest('.mes');
+    const mesId = mesEl ? (mesEl.getAttribute('mesid') || '0') : '0';
+    const baseSeed = hashString(`${seed}|${mesId}|${mesText.textContent.length}`);
+
+    const walker = document.createTreeWalker(mesText, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    let current = walker.nextNode();
+    while (current) {
+        if (current.nodeValue && CJK_CHAR_RE.test(current.nodeValue) && !shouldSkipTextNode(current, mesText)) {
+            textNodes.push(current);
+        }
+        current = walker.nextNode();
+    }
+
+    textNodes.forEach((node, nodeIdx) => {
+        const text = node.nodeValue;
+        const frag = document.createDocumentFragment();
+        let buffer = '';
+        let bufferBold = false;
+        let hasAnyBold = false;
+
+        const flush = () => {
+            if (!buffer) return;
+            if (bufferBold) {
+                const span = document.createElement('span');
+                span.className = 'adhd-yuki-bold';
+                span.textContent = buffer;
+                frag.appendChild(span);
+            } else {
+                frag.appendChild(document.createTextNode(buffer));
+            }
+            buffer = '';
+        };
+
+        for (let i = 0; i < text.length; i += 1) {
+            const ch = text[i];
+            const isCjk = CJK_CHAR_RE.test(ch);
+            const makeBold = isCjk && rand01(baseSeed, nodeIdx, i) < ratio;
+
+            if (makeBold) hasAnyBold = true;
+            if (i === 0) {
+                bufferBold = makeBold;
+                buffer = ch;
+            } else if (makeBold === bufferBold) {
+                buffer += ch;
+            } else {
+                flush();
+                bufferBold = makeBold;
+                buffer = ch;
+            }
+        }
+        flush();
+
+        if (hasAnyBold && node.parentNode) {
+            node.parentNode.replaceChild(frag, node);
+        }
+    });
+
+    mesText.dataset.adhdYukiBoldKey = key;
+}
+
+function applyBoldAll(settings, active, force = false) {
+    const chatEl = document.getElementById('chat');
+    if (!settings.extensionEnabled || !settings.boldEnabled) {
+        document.body.classList.remove('adhd-yuki-bold-on');
+        if (chatEl) {
+            chatEl.querySelectorAll('.mes_text').forEach((el) => unwrapBoldInContainer(el));
+        }
+        return;
+    }
+
+    document.body.classList.toggle('adhd-yuki-bold-on', active);
+    if (!active || !chatEl) return;
+
+    chatEl.querySelectorAll('.mes_text').forEach((el) => {
+        applyBoldToMessageText(el, settings, force);
+    });
+}
+
+/* ===== 页面环境检测（仅在聊天页面自动生效） ===== */
 function isAnyDrawerOpen() {
     const openEls = document.querySelectorAll('.drawer-content.openDrawer, #right-nav-panel.openDrawer, #left-nav-panel.openDrawer');
     for (const el of openEls) {
@@ -146,15 +303,19 @@ function initExtension() {
     if (document.getElementById('adhd-yuki-fab')) return;
 
     const settings = getSettings();
-    applyFabOpacity(settings);
+    applyFabStyle(settings);
 
     let isTyping = false;
     let isSuspended = false;
-    let focusedPara = null;
+    let focusedParas = [];
     let manualTapUntil = 0;
     let rafId = null;
     let envRafId = null;
     let blurTimer = null;
+
+    function isReadingActive() {
+        return Boolean(settings.extensionEnabled) && !isSuspended;
+    }
 
     // 1. 阅读尺遮罩 DOM
     const rulerOverlay = document.createElement('div');
@@ -184,7 +345,7 @@ function initExtension() {
 
     fab.append(fabImg, fabFallback);
 
-    // 3. 遮罩与设置面板
+    // 3. 遮罩与底部快捷设置面板
     const backdrop = document.createElement('div');
     backdrop.id = 'adhd-yuki-backdrop';
 
@@ -228,6 +389,21 @@ function initExtension() {
             </div>
 
             <div id="adhd-yuki-para-controls">
+                <div class="adhd-yuki-control">
+                    <div class="adhd-yuki-control-meta">
+                        <label class="adhd-yuki-label" for="adhd-yuki-para-count">同时点亮段数</label>
+                        <span id="adhd-yuki-para-count-val" class="adhd-yuki-value"></span>
+                    </div>
+                    <input
+                        id="adhd-yuki-para-count"
+                        class="adhd-yuki-range"
+                        type="range"
+                        min="1"
+                        max="5"
+                        step="1"
+                    />
+                </div>
+
                 <div class="adhd-yuki-toggle-row">
                     <label class="adhd-yuki-label" for="adhd-yuki-para-follow">随滑动自动切换</label>
                     <label class="adhd-yuki-switch">
@@ -235,7 +411,7 @@ function initExtension() {
                         <span class="adhd-yuki-switch-track"></span>
                     </label>
                 </div>
-                <div class="adhd-yuki-hint">轻点聊天中任意一段，即可单独点亮该段。</div>
+                <div class="adhd-yuki-hint">轻点聊天中任意一段，即可从该段起连续点亮。</div>
             </div>
 
             <div id="adhd-yuki-ruler-controls">
@@ -295,6 +471,33 @@ function initExtension() {
 
         <div class="adhd-yuki-section">
             <div class="adhd-yuki-section-head">
+                <span class="adhd-yuki-section-title">中文随机加粗</span>
+                <label class="adhd-yuki-switch" aria-label="启用中文随机加粗">
+                    <input type="checkbox" id="adhd-yuki-bold-toggle" />
+                    <span class="adhd-yuki-switch-track"></span>
+                </label>
+            </div>
+
+            <div class="adhd-yuki-control">
+                <div class="adhd-yuki-control-meta">
+                    <label class="adhd-yuki-label" for="adhd-yuki-bold-ratio">加粗比例</label>
+                    <span id="adhd-yuki-bold-ratio-val" class="adhd-yuki-value"></span>
+                </div>
+                <input
+                    id="adhd-yuki-bold-ratio"
+                    class="adhd-yuki-range"
+                    type="range"
+                    min="0.1"
+                    max="0.5"
+                    step="0.05"
+                />
+            </div>
+
+            <button type="button" id="adhd-yuki-bold-reroll" class="adhd-yuki-btn is-full">换一组加粗位置</button>
+        </div>
+
+        <div class="adhd-yuki-section">
+            <div class="adhd-yuki-section-head">
                 <span class="adhd-yuki-section-title">排版间距</span>
                 <label class="adhd-yuki-switch" aria-label="启用排版间距">
                     <input type="checkbox" id="adhd-yuki-spacing-toggle" />
@@ -342,6 +545,21 @@ function initExtension() {
 
             <div class="adhd-yuki-control">
                 <div class="adhd-yuki-control-meta">
+                    <label class="adhd-yuki-label" for="adhd-yuki-fab-size">图标大小</label>
+                    <span id="adhd-yuki-fab-size-val" class="adhd-yuki-value"></span>
+                </div>
+                <input
+                    id="adhd-yuki-fab-size"
+                    class="adhd-yuki-range"
+                    type="range"
+                    min="24"
+                    max="64"
+                    step="2"
+                />
+            </div>
+
+            <div class="adhd-yuki-control">
+                <div class="adhd-yuki-control-meta">
                     <label class="adhd-yuki-label" for="adhd-yuki-fab-opacity">图标透明度</label>
                     <span id="adhd-yuki-fab-opacity-val" class="adhd-yuki-value"></span>
                 </div>
@@ -374,15 +592,73 @@ function initExtension() {
             </div>
             <div id="adhd-yuki-status" class="adhd-yuki-status"></div>
         </div>
-
-        <div class="adhd-yuki-footer-note">
-            下一步：中文随机加粗 · 仅在聊天页面自动启用
-        </div>
     `;
 
     document.body.append(rulerOverlay, fab, backdrop, panel);
 
-    // 4. 获取控件引用
+    // 4. 在酒馆“扩展”页挂载独立设置条目
+    const extHost = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
+    let extCard = null;
+    if (extHost && !document.getElementById('adhd-yuki-ext-settings')) {
+        extCard = document.createElement('div');
+        extCard.id = 'adhd-yuki-ext-settings';
+        extCard.innerHTML = `
+            <div class="inline-drawer">
+                <div class="inline-drawer-toggle inline-drawer-header">
+                    <b>ADHD-reader by yuki</b>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content">
+                    <div class="adhd-yuki-ext-body">
+                        <div class="adhd-yuki-ext-row">
+                            <span class="adhd-yuki-label">启用阅读辅助（总开关）</span>
+                            <label class="adhd-yuki-switch">
+                                <input type="checkbox" id="adhd-yuki-ext-master" />
+                                <span class="adhd-yuki-switch-track"></span>
+                            </label>
+                        </div>
+                        <div class="adhd-yuki-ext-row">
+                            <span class="adhd-yuki-label">显示悬浮图标</span>
+                            <label class="adhd-yuki-switch">
+                                <input type="checkbox" id="adhd-yuki-ext-fab" />
+                                <span class="adhd-yuki-switch-track"></span>
+                            </label>
+                        </div>
+                        <div class="adhd-yuki-ext-row">
+                            <span class="adhd-yuki-label">专注高亮</span>
+                            <label class="adhd-yuki-switch">
+                                <input type="checkbox" id="adhd-yuki-ext-focus" />
+                                <span class="adhd-yuki-switch-track"></span>
+                            </label>
+                        </div>
+                        <div class="adhd-yuki-ext-row">
+                            <span class="adhd-yuki-label">中文随机加粗</span>
+                            <label class="adhd-yuki-switch">
+                                <input type="checkbox" id="adhd-yuki-ext-bold" />
+                                <span class="adhd-yuki-switch-track"></span>
+                            </label>
+                        </div>
+                        <div class="adhd-yuki-ext-row">
+                            <span class="adhd-yuki-label">排版间距</span>
+                            <label class="adhd-yuki-switch">
+                                <input type="checkbox" id="adhd-yuki-ext-spacing" />
+                                <span class="adhd-yuki-switch-track"></span>
+                            </label>
+                        </div>
+                        <div class="adhd-yuki-ext-actions">
+                            <button type="button" id="adhd-yuki-ext-reset-pos" class="adhd-yuki-btn is-full">重置悬浮图标位置</button>
+                        </div>
+                        <div class="adhd-yuki-ext-note">
+                            隐藏悬浮图标后，已开启的阅读功能仍会在聊天页生效；随时可回到这里重新开启。
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        extHost.appendChild(extCard);
+    }
+
+    // 5. 获取控件引用
     const closeBtn = panel.querySelector('.adhd-yuki-close');
 
     const focusToggle = panel.querySelector('#adhd-yuki-focus-toggle');
@@ -391,6 +667,9 @@ function initExtension() {
     const dimOpacityVal = panel.querySelector('#adhd-yuki-dim-opacity-val');
     const rulerControls = panel.querySelector('#adhd-yuki-ruler-controls');
     const paraControls = panel.querySelector('#adhd-yuki-para-controls');
+    const paraCountInput = panel.querySelector('#adhd-yuki-para-count');
+    const paraCountVal = panel.querySelector('#adhd-yuki-para-count-val');
+    const paraFollowInput = panel.querySelector('#adhd-yuki-para-follow');
     const rulerColorInput = panel.querySelector('#adhd-yuki-ruler-color');
     const rulerColorHex = panel.querySelector('#adhd-yuki-ruler-color-hex');
     const resetRulerColorBtn = panel.querySelector('#adhd-yuki-reset-ruler-color');
@@ -399,7 +678,11 @@ function initExtension() {
     const rulerPosInput = panel.querySelector('#adhd-yuki-ruler-pos');
     const rulerPosVal = panel.querySelector('#adhd-yuki-ruler-pos-val');
     const bottomPadInput = panel.querySelector('#adhd-yuki-bottom-pad');
-    const paraFollowInput = panel.querySelector('#adhd-yuki-para-follow');
+
+    const boldToggle = panel.querySelector('#adhd-yuki-bold-toggle');
+    const boldRatioInput = panel.querySelector('#adhd-yuki-bold-ratio');
+    const boldRatioVal = panel.querySelector('#adhd-yuki-bold-ratio-val');
+    const boldRerollBtn = panel.querySelector('#adhd-yuki-bold-reroll');
 
     const spacingToggle = panel.querySelector('#adhd-yuki-spacing-toggle');
     const lineHeightInput = panel.querySelector('#adhd-yuki-line-height');
@@ -408,6 +691,8 @@ function initExtension() {
     const paraGapVal = panel.querySelector('#adhd-yuki-para-gap-val');
     const resetSpacingBtn = panel.querySelector('#adhd-yuki-reset-spacing');
 
+    const fabSizeInput = panel.querySelector('#adhd-yuki-fab-size');
+    const fabSizeVal = panel.querySelector('#adhd-yuki-fab-size-val');
     const fabOpacityInput = panel.querySelector('#adhd-yuki-fab-opacity');
     const fabOpacityVal = panel.querySelector('#adhd-yuki-fab-opacity-val');
     const iconInput = panel.querySelector('#adhd-yuki-icon-input');
@@ -418,13 +703,20 @@ function initExtension() {
     const resetIconBtn = panel.querySelector('#adhd-yuki-reset-icon');
     const statusEl = panel.querySelector('#adhd-yuki-status');
 
+    const extMaster = extCard?.querySelector('#adhd-yuki-ext-master');
+    const extFab = extCard?.querySelector('#adhd-yuki-ext-fab');
+    const extFocus = extCard?.querySelector('#adhd-yuki-ext-focus');
+    const extBold = extCard?.querySelector('#adhd-yuki-ext-bold');
+    const extSpacing = extCard?.querySelector('#adhd-yuki-ext-spacing');
+    const extResetPos = extCard?.querySelector('#adhd-yuki-ext-reset-pos');
+
     function setStatus(text, isError = false) {
         statusEl.textContent = text;
         statusEl.classList.toggle('is-error', isError);
     }
 
     function openPanel() {
-        if (isSuspended) return;
+        if (!isReadingActive()) return;
         backdrop.classList.add('is-open');
         panel.classList.add('is-open');
     }
@@ -442,78 +734,90 @@ function initExtension() {
         }
     }
 
-    // 5. 专注高亮核心逻辑
+    // 6. 专注高亮逻辑（支持多段连续聚光）
     function getChatEl() {
         return document.getElementById('chat');
     }
 
-    function clearFocusedParagraph() {
-        if (focusedPara) {
-            focusedPara.classList.remove('adhd-yuki-focused');
-            focusedPara = null;
+    function getReadableParagraphs() {
+        const chatEl = getChatEl();
+        if (!chatEl) return [];
+        return Array.from(chatEl.querySelectorAll('.mes_text p')).filter((p) => {
+            const rect = p.getBoundingClientRect();
+            return rect.height > 0 && p.textContent.trim().length > 0;
+        });
+    }
+
+    function clearFocusedParagraphs() {
+        for (const el of focusedParas) {
+            el.classList.remove('adhd-yuki-focused');
         }
+        focusedParas = [];
         document.querySelectorAll('#chat .mes_text p.adhd-yuki-focused').forEach((el) => {
             el.classList.remove('adhd-yuki-focused');
         });
     }
 
-    function setFocusedParagraph(el) {
-        if (!el || el === focusedPara) return;
-        clearFocusedParagraph();
-        el.classList.add('adhd-yuki-focused');
-        focusedPara = el;
+    function setFocusedWindow(paras, startIdx) {
+        const count = clamp(Math.round(Number(settings.paraCount ?? 1)), 1, 5);
+        const safeStart = clamp(startIdx, 0, Math.max(0, paras.length - 1));
+        const nextList = paras.slice(safeStart, safeStart + count);
+
+        const same = nextList.length === focusedParas.length && nextList.every((el, idx) => el === focusedParas[idx]);
+        if (same) return;
+
+        clearFocusedParagraphs();
+        for (const el of nextList) {
+            el.classList.add('adhd-yuki-focused');
+        }
+        focusedParas = nextList;
     }
 
-    function pickParagraphNearCenter() {
+    function pickParagraphsNearCenter() {
         const chatEl = getChatEl();
-        if (!chatEl || isSuspended) return;
+        if (!chatEl || !isReadingActive()) return;
 
-        const paras = Array.from(chatEl.querySelectorAll('.mes_text p'));
+        const paras = getReadableParagraphs();
         if (!paras.length) return;
 
         const chatRect = chatEl.getBoundingClientRect();
         if (chatRect.height <= 0) return;
 
+        const count = clamp(Math.round(Number(settings.paraCount ?? 1)), 1, 5);
         const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
         if (maxScroll > 0 && maxScroll - chatEl.scrollTop <= 10) {
-            for (let i = paras.length - 1; i >= 0; i -= 1) {
-                const r = paras[i].getBoundingClientRect();
-                if (r.height > 0 && r.bottom > chatRect.top) {
-                    setFocusedParagraph(paras[i]);
-                    return;
-                }
-            }
+            const startIdx = Math.max(0, paras.length - count);
+            setFocusedWindow(paras, startIdx);
+            return;
         }
 
-        const targetY = chatRect.top + chatRect.height * 0.45;
-        let bestEl = null;
+        const targetY = chatRect.top + chatRect.height * 0.42;
+        let bestIdx = 0;
         let bestDist = Infinity;
 
-        for (const p of paras) {
-            const rect = p.getBoundingClientRect();
-            if (rect.height <= 0) continue;
+        for (let i = 0; i < paras.length; i += 1) {
+            const rect = paras[i].getBoundingClientRect();
             if (rect.bottom < chatRect.top || rect.top > chatRect.bottom) continue;
 
             if (rect.top <= targetY && rect.bottom >= targetY) {
-                bestEl = p;
+                bestIdx = i;
+                bestDist = 0;
                 break;
             }
             const center = rect.top + rect.height / 2;
             const dist = Math.abs(center - targetY);
             if (dist < bestDist) {
                 bestDist = dist;
-                bestEl = p;
+                bestIdx = i;
             }
         }
 
-        if (bestEl) {
-            setFocusedParagraph(bestEl);
-        }
+        setFocusedWindow(paras, bestIdx);
     }
 
     function updateRulerGeometry(instant = false) {
         const chatEl = getChatEl();
-        if (!chatEl || isSuspended || !settings.focusEnabled || settings.focusMode !== 'ruler') {
+        if (!chatEl || !isReadingActive() || !settings.focusEnabled || settings.focusMode !== 'ruler') {
             rulerOverlay.classList.remove('is-active');
             document.documentElement.style.setProperty('--adhd-yuki-bottom-pad', '0px');
             return;
@@ -564,15 +868,16 @@ function initExtension() {
         root.style.setProperty('--adhd-yuki-dim-opacity', String(dimOpacity));
         root.style.setProperty('--adhd-yuki-para-dim', String(paraDim));
 
-        const rulerActive = !isSuspended && Boolean(settings.focusEnabled && settings.focusMode === 'ruler');
-        const paraActive = !isSuspended && Boolean(settings.focusEnabled && settings.focusMode === 'paragraph');
+        const active = isReadingActive();
+        const rulerActive = active && Boolean(settings.focusEnabled && settings.focusMode === 'ruler');
+        const paraActive = active && Boolean(settings.focusEnabled && settings.focusMode === 'paragraph');
 
         document.body.classList.toggle('adhd-yuki-typing', isTyping);
         document.body.classList.toggle('adhd-yuki-bottom-pad-on', rulerActive && Boolean(settings.bottomPadEnabled));
         document.body.classList.toggle('adhd-yuki-para-focus', paraActive);
 
         if (rulerActive) {
-            clearFocusedParagraph();
+            clearFocusedParagraphs();
             updateRulerGeometry(instant);
         } else {
             rulerOverlay.classList.remove('is-active');
@@ -580,35 +885,40 @@ function initExtension() {
         }
 
         if (paraActive) {
-            if (!focusedPara || !document.body.contains(focusedPara)) {
-                pickParagraphNearCenter();
+            const hasValidFocus = focusedParas.length > 0 && focusedParas.every((el) => document.body.contains(el));
+            if (!hasValidFocus) {
+                pickParagraphsNearCenter();
             }
         } else {
-            clearFocusedParagraph();
+            clearFocusedParagraphs();
         }
     }
 
-    function syncEnvironmentState(instant = true) {
-        const nextSuspended = isWelcomeScreen() || isAnyDrawerOpen();
-        if (nextSuspended !== isSuspended) {
-            isSuspended = nextSuspended;
-            fab.classList.toggle('is-suspended', isSuspended);
-            if (isSuspended) {
-                closePanel();
-            } else {
-                positionFab(fab, settings);
-            }
+    function syncFabVisibility() {
+        const showFab = isReadingActive() && Boolean(settings.fabEnabled);
+        fab.classList.toggle('is-hidden', !showFab);
+        if (!showFab) {
+            closePanel();
+        } else {
+            positionFab(fab, settings);
         }
+    }
 
-        applySpacing(settings, isSuspended);
+    function syncEnvironmentState(instant = true, forceBold = false) {
+        isSuspended = isWelcomeScreen() || isAnyDrawerOpen();
+        const active = isReadingActive();
+
+        syncFabVisibility();
+        applySpacing(settings, active);
         applyFocus(instant);
+        applyBoldAll(settings, active, forceBold);
     }
 
     function scheduleEnvironmentCheck() {
         if (envRafId !== null) return;
         envRafId = requestAnimationFrame(() => {
             envRafId = null;
-            syncEnvironmentState(true);
+            syncEnvironmentState(true, false);
         });
     }
 
@@ -616,34 +926,36 @@ function initExtension() {
         if (rafId !== null) return;
         rafId = requestAnimationFrame(() => {
             rafId = null;
-            if (isSuspended || !settings.focusEnabled) return;
+            if (!isReadingActive() || !settings.focusEnabled) return;
             if (settings.focusMode === 'ruler') {
                 updateRulerGeometry(false);
             } else if (settings.focusMode === 'paragraph' && settings.paraAutoFollow) {
                 if (Date.now() >= manualTapUntil) {
-                    pickParagraphNearCenter();
+                    pickParagraphsNearCenter();
                 }
             }
         });
     }
 
-    function bindChatScrollListener() {
+    function bindChatListeners() {
         const chatEl = getChatEl();
         if (!chatEl || chatEl.dataset.adhdYukiBound === '1') return;
         chatEl.dataset.adhdYukiBound = '1';
 
         chatEl.addEventListener('scroll', scheduleScrollUpdate, { passive: true });
         chatEl.addEventListener('click', (e) => {
-            if (isSuspended || !settings.focusEnabled || settings.focusMode !== 'paragraph') return;
+            if (!isReadingActive() || !settings.focusEnabled || settings.focusMode !== 'paragraph') return;
             if (e.target.closest('a, button, input, textarea, select')) return;
             const para = e.target.closest('.mes_text p');
             if (!para || !chatEl.contains(para)) return;
+            const paras = getReadableParagraphs();
+            const idx = paras.indexOf(para);
+            if (idx === -1) return;
             manualTapUntil = Date.now() + 400;
-            setFocusedParagraph(para);
+            setFocusedWindow(paras, idx);
         });
     }
 
-    // 监听顶部抽屉与欢迎页面变化
     function observeEnvironment() {
         const drawerObserver = new MutationObserver(scheduleEnvironmentCheck);
         const topHolder = document.getElementById('top-settings-holder');
@@ -664,7 +976,7 @@ function initExtension() {
         }
     }
 
-    // 监听打字状态（#send_textarea 聚焦时收起底部留白）
+    // 监听打字状态
     document.addEventListener('focusin', (e) => {
         if (e.target && e.target.id === 'send_textarea') {
             if (blurTimer) {
@@ -689,15 +1001,24 @@ function initExtension() {
         }
     });
 
-    // 6. 同步 UI 状态
-    function syncFocusUI() {
+    // 7. 双向同步所有 UI 控件
+    function syncAllUI() {
         const colorHex = normalizeHexColor(settings.rulerColor);
+        const paraCount = clamp(Math.round(Number(settings.paraCount ?? 1)), 1, 5);
+        const boldRatio = clamp(Number(settings.boldRatio ?? DEFAULT_SETTINGS.boldRatio), 0.1, 0.5);
+        const fabSize = getFabSize(settings);
+        const fabOpacity = clamp(Number(settings.fabOpacity ?? DEFAULT_SETTINGS.fabOpacity), 0.15, 1);
+
         focusToggle.checked = Boolean(settings.focusEnabled);
         segBtns.forEach((btn) => {
             btn.classList.toggle('is-active', btn.dataset.mode === settings.focusMode);
         });
         dimOpacityInput.value = String(settings.dimOpacity);
         dimOpacityVal.textContent = `${Math.round(settings.dimOpacity * 100)}%`;
+
+        paraCountInput.value = String(paraCount);
+        paraCountVal.textContent = `${paraCount} 段`;
+        paraFollowInput.checked = Boolean(settings.paraAutoFollow);
 
         rulerColorInput.value = colorHex;
         rulerColorHex.textContent = colorHex;
@@ -706,24 +1027,30 @@ function initExtension() {
         rulerPosInput.value = String(settings.rulerPosition);
         rulerPosVal.textContent = `${Math.round(settings.rulerPosition)}%`;
         bottomPadInput.checked = Boolean(settings.bottomPadEnabled);
-        paraFollowInput.checked = Boolean(settings.paraAutoFollow);
 
         rulerControls.classList.toggle('adhd-yuki-hidden', settings.focusMode !== 'ruler');
         paraControls.classList.toggle('adhd-yuki-hidden', settings.focusMode !== 'paragraph');
-    }
 
-    function syncSpacingUI() {
+        boldToggle.checked = Boolean(settings.boldEnabled);
+        boldRatioInput.value = String(boldRatio);
+        boldRatioVal.textContent = `${Math.round(boldRatio * 100)}%`;
+
         spacingToggle.checked = Boolean(settings.spacingEnabled);
         lineHeightInput.value = String(settings.lineHeight);
         lineHeightVal.textContent = Number(settings.lineHeight).toFixed(2);
         paraGapInput.value = String(settings.paraGap);
         paraGapVal.textContent = `${Number(settings.paraGap).toFixed(1)}em`;
-    }
 
-    function syncFabUI() {
-        const opacity = clamp(Number(settings.fabOpacity ?? DEFAULT_SETTINGS.fabOpacity), 0.15, 1);
-        fabOpacityInput.value = String(opacity);
-        fabOpacityVal.textContent = `${Math.round(opacity * 100)}%`;
+        fabSizeInput.value = String(fabSize);
+        fabSizeVal.textContent = `${fabSize}px`;
+        fabOpacityInput.value = String(fabOpacity);
+        fabOpacityVal.textContent = `${Math.round(fabOpacity * 100)}%`;
+
+        if (extMaster) extMaster.checked = Boolean(settings.extensionEnabled);
+        if (extFab) extFab.checked = Boolean(settings.fabEnabled);
+        if (extFocus) extFocus.checked = Boolean(settings.focusEnabled);
+        if (extBold) extBold.checked = Boolean(settings.boldEnabled);
+        if (extSpacing) extSpacing.checked = Boolean(settings.spacingEnabled);
     }
 
     function refreshIcons(url) {
@@ -731,30 +1058,73 @@ function initExtension() {
         applyImage(previewBox, previewImg, previewFallback, url);
     }
 
-    bindChatScrollListener();
+    bindChatListeners();
     observeEnvironment();
-    syncFocusUI();
-    syncSpacingUI();
-    syncFabUI();
+    syncAllUI();
     iconInput.value = settings.iconUrl || DEFAULT_ICON_URL;
     refreshIcons(settings.iconUrl || DEFAULT_ICON_URL);
     positionFab(fab, settings);
-    syncEnvironmentState(true);
+    syncEnvironmentState(true, false);
 
-    // 7. 面板开关
+    // 8. 扩展页独立条目交互
+    extMaster?.addEventListener('change', () => {
+        settings.extensionEnabled = extMaster.checked;
+        syncEnvironmentState(true, false);
+        saveSettings();
+    });
+
+    extFab?.addEventListener('change', () => {
+        settings.fabEnabled = extFab.checked;
+        syncFabVisibility();
+        saveSettings();
+    });
+
+    extFocus?.addEventListener('change', () => {
+        settings.focusEnabled = extFocus.checked;
+        syncAllUI();
+        applyFocus(true);
+        saveSettings();
+    });
+
+    extBold?.addEventListener('change', () => {
+        settings.boldEnabled = extBold.checked;
+        syncAllUI();
+        applyBoldAll(settings, isReadingActive(), false);
+        saveSettings();
+    });
+
+    extSpacing?.addEventListener('change', () => {
+        settings.spacingEnabled = extSpacing.checked;
+        syncAllUI();
+        applySpacing(settings, isReadingActive());
+        saveSettings();
+    });
+
+    extResetPos?.addEventListener('click', () => {
+        settings.fabSide = DEFAULT_SETTINGS.fabSide;
+        settings.fabYRatio = DEFAULT_SETTINGS.fabYRatio;
+        settings.fabEnabled = true;
+        positionFab(fab, settings);
+        syncAllUI();
+        syncFabVisibility();
+        saveSettings();
+    });
+
+    // 9. 面板开关
     backdrop.addEventListener('click', closePanel);
     closeBtn.addEventListener('click', closePanel);
 
-    // 8. 专注高亮交互
+    // 10. 专注高亮交互
     function enableFocusIfOff() {
         if (!settings.focusEnabled) {
             settings.focusEnabled = true;
-            focusToggle.checked = true;
+            syncAllUI();
         }
     }
 
     focusToggle.addEventListener('change', () => {
         settings.focusEnabled = focusToggle.checked;
+        syncAllUI();
         applyFocus(true);
         saveSettings();
     });
@@ -762,7 +1132,7 @@ function initExtension() {
     segBtns.forEach((btn) => {
         btn.addEventListener('click', () => {
             settings.focusMode = btn.dataset.mode === 'ruler' ? 'ruler' : 'paragraph';
-            syncFocusUI();
+            syncAllUI();
             applyFocus(true);
             saveSettings();
         });
@@ -773,6 +1143,34 @@ function initExtension() {
         enableFocusIfOff();
         dimOpacityVal.textContent = `${Math.round(settings.dimOpacity * 100)}%`;
         applyFocus(true);
+        saveSettings();
+    });
+
+    paraCountInput.addEventListener('input', () => {
+        settings.paraCount = Number(paraCountInput.value);
+        enableFocusIfOff();
+        paraCountVal.textContent = `${settings.paraCount} 段`;
+        if (settings.focusMode === 'paragraph') {
+            if (focusedParas.length > 0) {
+                const paras = getReadableParagraphs();
+                const startIdx = paras.indexOf(focusedParas[0]);
+                if (startIdx !== -1) {
+                    setFocusedWindow(paras, startIdx);
+                } else {
+                    pickParagraphsNearCenter();
+                }
+            } else {
+                pickParagraphsNearCenter();
+            }
+        }
+        saveSettings();
+    });
+
+    paraFollowInput.addEventListener('change', () => {
+        settings.paraAutoFollow = paraFollowInput.checked;
+        if (settings.paraAutoFollow) {
+            pickParagraphsNearCenter();
+        }
         saveSettings();
     });
 
@@ -814,18 +1212,41 @@ function initExtension() {
         saveSettings();
     });
 
-    paraFollowInput.addEventListener('change', () => {
-        settings.paraAutoFollow = paraFollowInput.checked;
-        if (settings.paraAutoFollow) {
-            pickParagraphNearCenter();
-        }
+    // 11. 中文随机加粗交互
+    boldToggle.addEventListener('change', () => {
+        settings.boldEnabled = boldToggle.checked;
+        syncAllUI();
+        applyBoldAll(settings, isReadingActive(), false);
         saveSettings();
     });
 
-    // 9. 排版间距交互
+    boldRatioInput.addEventListener('input', () => {
+        settings.boldRatio = Number(boldRatioInput.value);
+        if (!settings.boldEnabled) {
+            settings.boldEnabled = true;
+            syncAllUI();
+        } else {
+            boldRatioVal.textContent = `${Math.round(settings.boldRatio * 100)}%`;
+        }
+        applyBoldAll(settings, isReadingActive(), true);
+        saveSettings();
+    });
+
+    boldRerollBtn.addEventListener('click', () => {
+        settings.boldSeed = (Number(settings.boldSeed) || 1) + 1;
+        if (!settings.boldEnabled) {
+            settings.boldEnabled = true;
+            syncAllUI();
+        }
+        applyBoldAll(settings, isReadingActive(), true);
+        saveSettings();
+    });
+
+    // 12. 排版间距交互
     spacingToggle.addEventListener('change', () => {
         settings.spacingEnabled = spacingToggle.checked;
-        applySpacing(settings, isSuspended);
+        syncAllUI();
+        applySpacing(settings, isReadingActive());
         saveSettings();
     });
 
@@ -833,10 +1254,11 @@ function initExtension() {
         settings.lineHeight = Number(lineHeightInput.value);
         if (!settings.spacingEnabled) {
             settings.spacingEnabled = true;
-            spacingToggle.checked = true;
+            syncAllUI();
+        } else {
+            lineHeightVal.textContent = settings.lineHeight.toFixed(2);
         }
-        lineHeightVal.textContent = settings.lineHeight.toFixed(2);
-        applySpacing(settings, isSuspended);
+        applySpacing(settings, isReadingActive());
         saveSettings();
     });
 
@@ -844,26 +1266,35 @@ function initExtension() {
         settings.paraGap = Number(paraGapInput.value);
         if (!settings.spacingEnabled) {
             settings.spacingEnabled = true;
-            spacingToggle.checked = true;
+            syncAllUI();
+        } else {
+            paraGapVal.textContent = `${settings.paraGap.toFixed(1)}em`;
         }
-        paraGapVal.textContent = `${settings.paraGap.toFixed(1)}em`;
-        applySpacing(settings, isSuspended);
+        applySpacing(settings, isReadingActive());
         saveSettings();
     });
 
     resetSpacingBtn.addEventListener('click', () => {
         settings.lineHeight = DEFAULT_SETTINGS.lineHeight;
         settings.paraGap = DEFAULT_SETTINGS.paraGap;
-        syncSpacingUI();
-        applySpacing(settings, isSuspended);
+        syncAllUI();
+        applySpacing(settings, isReadingActive());
         saveSettings();
     });
 
-    // 10. 图标与透明度交互
+    // 13. 悬浮图标大小、透明度与自定义链接
+    fabSizeInput.addEventListener('input', () => {
+        settings.fabSize = Number(fabSizeInput.value);
+        fabSizeVal.textContent = `${settings.fabSize}px`;
+        applyFabStyle(settings);
+        positionFab(fab, settings);
+        saveSettings();
+    });
+
     fabOpacityInput.addEventListener('input', () => {
         settings.fabOpacity = Number(fabOpacityInput.value);
         fabOpacityVal.textContent = `${Math.round(settings.fabOpacity * 100)}%`;
-        applyFabOpacity(settings);
+        applyFabStyle(settings);
         saveSettings();
     });
 
@@ -901,7 +1332,7 @@ function initExtension() {
         setStatus('已恢复默认图标');
     });
 
-    // 11. 悬浮图标拖动与贴边
+    // 14. 悬浮图标拖动与贴边
     let pointerId = null;
     let startX = 0;
     let startY = 0;
@@ -935,8 +1366,9 @@ function initExtension() {
         }
         if (!moved) return;
 
-        const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - FAB_SIZE - EDGE_MARGIN);
-        const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - FAB_SIZE - EDGE_MARGIN);
+        const size = getFabSize(settings);
+        const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - size - EDGE_MARGIN);
+        const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - size - EDGE_MARGIN);
         fab.style.left = `${clamp(originLeft + dx, EDGE_MARGIN, maxLeft)}px`;
         fab.style.top = `${clamp(originTop + dy, EDGE_MARGIN, maxTop)}px`;
     });
@@ -968,7 +1400,7 @@ function initExtension() {
     fab.addEventListener('pointerup', endDrag);
     fab.addEventListener('pointercancel', endDrag);
 
-    // 12. 视口变化与酒馆事件同步
+    // 15. 视口变化与酒馆事件同步
     function handleViewportChange() {
         positionFab(fab, settings);
         scheduleEnvironmentCheck();
@@ -982,14 +1414,21 @@ function initExtension() {
 
     const { eventSource, event_types } = SillyTavern.getContext();
     const refreshAfterRender = () => {
-        bindChatScrollListener();
+        bindChatListeners();
         scheduleEnvironmentCheck();
+    };
+
+    const refreshEditedBold = () => {
+        bindChatListeners();
+        requestAnimationFrame(() => syncEnvironmentState(true, true));
     };
 
     eventSource.on(event_types.CHAT_CHANGED, refreshAfterRender);
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, refreshAfterRender);
     eventSource.on(event_types.USER_MESSAGE_RENDERED, refreshAfterRender);
-    eventSource.on(event_types.MESSAGE_SWIPED, refreshAfterRender);
+    eventSource.on(event_types.MESSAGE_SWIPED, refreshEditedBold);
+    eventSource.on(event_types.MESSAGE_EDITED, refreshEditedBold);
+    eventSource.on(event_types.GENERATION_ENDED, refreshAfterRender);
 }
 
 const { eventSource, event_types } = SillyTavern.getContext();
