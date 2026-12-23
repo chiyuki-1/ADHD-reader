@@ -10,9 +10,9 @@
     --adhd-yuki-line-height: 1.85;
     --adhd-yuki-para-gap: 1em;
 
-    --adhd-yuki-dim-opacity: 0.52;
-    --adhd-yuki-para-dim: 0.42;
+    --adhd-yuki-dim-veil: rgba(45, 35, 34, 0.52);
     --adhd-yuki-bottom-pad: 0px;
+    --adhd-yuki-fab-opacity: 0.85;
 }
 
 /* ===== 聊天排版间距（仅开启时生效） ===== */
@@ -57,7 +57,7 @@ body.adhd-yuki-bottom-pad-on:not(.adhd-yuki-typing) #chat {
     position: absolute;
     left: 0;
     right: 0;
-    background: rgba(45, 35, 34, var(--adhd-yuki-dim-opacity));
+    background: var(--adhd-yuki-dim-veil);
     pointer-events: none;
     transition: top 0.16s ease, height 0.16s ease, background 0.12s ease;
 }
@@ -76,20 +76,27 @@ body.adhd-yuki-bottom-pad-on:not(.adhd-yuki-typing) #chat {
     border-top: 1px solid rgba(189, 179, 177, 0.24);
 }
 
-/* ===== 整段聚光模式 ===== */
+/* ===== 整段聚光模式（保留原段落样式，无竖线无缩进，支持自选压暗色） ===== */
 body.adhd-yuki-para-focus #chat .mes_text p {
-    opacity: var(--adhd-yuki-para-dim);
-    border-left: 2px solid transparent;
-    padding-left: 8px;
-    transition: opacity 0.16s ease, border-left-color 0.16s ease;
+    position: relative;
 }
 
-body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
-    opacity: 1 !important;
-    border-left-color: var(--adhd-mauve);
+body.adhd-yuki-para-focus #chat .mes_text p::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--adhd-yuki-dim-veil);
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 0.16s ease, background 0.12s ease;
+    z-index: 1;
 }
 
-/* ===== 纯 PNG 悬浮图标（无底色 / 无边框 / 无发光） ===== */
+body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused::after {
+    opacity: 0;
+}
+
+/* ===== 纯 PNG 悬浮图标（无底色 / 无边框 / 无发光 / 可调透明度） ===== */
 #adhd-yuki-fab {
     position: fixed;
     z-index: 9000;
@@ -110,12 +117,13 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
+    opacity: var(--adhd-yuki-fab-opacity);
     transition: left 0.18s ease, top 0.18s ease, opacity 0.15s ease;
 }
 
 #adhd-yuki-fab.is-dragging {
     transition: none;
-    opacity: 0.85;
+    opacity: 0.95;
     cursor: grabbing;
 }
 
@@ -297,15 +305,17 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     font-weight: 700;
 }
 
-/* 开关（扁平矩形） */
+/* 开关（带“开”“关”文字，扁平矩形） */
 .adhd-yuki-switch {
     position: relative;
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
-    width: 40px;
-    height: 22px;
+    width: 50px;
+    height: 24px;
     cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .adhd-yuki-switch input {
@@ -330,11 +340,39 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border-radius: 1px;
     background: var(--adhd-blush);
     transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.adhd-yuki-switch-on,
+.adhd-yuki-switch-off {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+}
+
+.adhd-yuki-switch-on {
+    left: 2px;
+    color: var(--adhd-cocoa);
+    opacity: 0;
+}
+
+.adhd-yuki-switch-off {
+    right: 2px;
+    color: var(--adhd-blush);
+    opacity: 0.9;
 }
 
 .adhd-yuki-switch input:checked + .adhd-yuki-switch-track {
@@ -343,8 +381,79 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
 }
 
 .adhd-yuki-switch input:checked + .adhd-yuki-switch-track::after {
-    transform: translateX(18px);
+    transform: translateX(26px);
     background: var(--adhd-cocoa);
+}
+
+.adhd-yuki-switch input:checked + .adhd-yuki-switch-track .adhd-yuki-switch-on {
+    opacity: 1;
+}
+
+.adhd-yuki-switch input:checked + .adhd-yuki-switch-track .adhd-yuki-switch-off {
+    opacity: 0;
+}
+
+/* 压暗颜色选择行 */
+.adhd-yuki-color-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.adhd-yuki-swatch {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    padding: 0;
+    border-radius: 2px;
+    border: 1px solid var(--adhd-line-strong);
+    cursor: pointer;
+    box-shadow: none;
+    outline: none;
+}
+
+.adhd-yuki-swatch.is-active {
+    outline: 1px solid var(--adhd-blush);
+    outline-offset: 2px;
+}
+
+.adhd-yuki-color-custom {
+    position: relative;
+    flex: 1;
+    height: 32px;
+    border-radius: 2px;
+    border: 1px solid var(--adhd-line-strong);
+    background: transparent;
+    color: var(--adhd-blush);
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.adhd-yuki-color-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 1px;
+    border: 1px solid var(--adhd-line-strong);
+    flex-shrink: 0;
+}
+
+.adhd-yuki-color-custom input[type='color'] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    border: none;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
 }
 
 /* 子开关行 */
@@ -507,6 +616,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+    margin-bottom: 12px;
 }
 
 .adhd-yuki-btn {
@@ -541,8 +651,8 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
 }
 
 .adhd-yuki-status {
-    min-height: 18px;
-    margin-top: 8px;
+    min-height: 16px;
+    margin-top: 4px;
     font-size: 12px;
     color: var(--adhd-blush);
     opacity: 0.85;
