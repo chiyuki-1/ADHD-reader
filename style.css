@@ -100,6 +100,12 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     opacity: 1 !important;
 }
 
+/* 长段遮罩动画接管期间，避免 opacity 与 mask-image 叠加导致骤黑或闪亮 */
+body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
+    opacity: 1 !important;
+    transition: none !important;
+}
+
 /* ===== 纯 PNG 悬浮图标（无底色 / 无边框 / 无发光） ===== */
 #adhd-yuki-fab {
     position: fixed;

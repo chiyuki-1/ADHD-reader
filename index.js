@@ -176,18 +176,18 @@ function getParagraphLineHeight(el) {
     return (Number.isFinite(fs) && fs > 0 ? fs : 16) * 1.65;
 }
 
-function alphaAt(y, fadeStart, coreStart, coreEnd, fadeEnd, dimAlpha) {
-    if (y <= fadeStart || y >= fadeEnd) return dimAlpha;
-    if (y >= coreStart && y <= coreEnd) return 1;
+function alphaAt(y, fadeStart, coreStart, coreEnd, fadeEnd, coreAlpha, outsideAlpha) {
+    if (y <= fadeStart || y >= fadeEnd) return outsideAlpha;
+    if (y >= coreStart && y <= coreEnd) return coreAlpha;
     if (y < coreStart) {
         const t = (y - fadeStart) / Math.max(1, coreStart - fadeStart);
-        return dimAlpha + (1 - dimAlpha) * clamp(t, 0, 1);
+        return outsideAlpha + (coreAlpha - outsideAlpha) * clamp(t, 0, 1);
     }
     const t = (fadeEnd - y) / Math.max(1, fadeEnd - coreEnd);
-    return dimAlpha + (1 - dimAlpha) * clamp(t, 0, 1);
+    return outsideAlpha + (coreAlpha - outsideAlpha) * clamp(t, 0, 1);
 }
 
-function buildLineMaskGradient(height, localY, lineH, dimAlpha, feathered) {
+function buildLineMaskGradient(height, localY, lineH, coreAlpha, outsideAlpha, feathered) {
     const fadePx = feathered ? Math.round(lineH * 1.5) : 4;
     const halfCore = lineH * 1.5; // 核心亮区约 3 行
     const coreStart = localY - halfCore;
@@ -197,15 +197,15 @@ function buildLineMaskGradient(height, localY, lineH, dimAlpha, feathered) {
 
     const stops = [];
     const addStop = (yPx, alpha) => {
-        stops.push(`rgba(0, 0, 0, ${alpha.toFixed(3)}) ${yPx.toFixed(1)}px`);
+        stops.push(`rgba(0, 0, 0, ${clamp(alpha, 0, 1).toFixed(3)}) ${yPx.toFixed(1)}px`);
     };
 
-    addStop(0, alphaAt(0, fadeStart, coreStart, coreEnd, fadeEnd, dimAlpha));
-    if (fadeStart > 0 && fadeStart < height) addStop(fadeStart, dimAlpha);
-    if (coreStart > 0 && coreStart < height) addStop(coreStart, 1);
-    if (coreEnd > 0 && coreEnd < height) addStop(coreEnd, 1);
-    if (fadeEnd > 0 && fadeEnd < height) addStop(fadeEnd, dimAlpha);
-    addStop(height, alphaAt(height, fadeStart, coreStart, coreEnd, fadeEnd, dimAlpha));
+    addStop(0, alphaAt(0, fadeStart, coreStart, coreEnd, fadeEnd, coreAlpha, outsideAlpha));
+    if (fadeStart > 0 && fadeStart < height) addStop(fadeStart, outsideAlpha);
+    if (coreStart > 0 && coreStart < height) addStop(coreStart, coreAlpha);
+    if (coreEnd > 0 && coreEnd < height) addStop(coreEnd, coreAlpha);
+    if (fadeEnd > 0 && fadeEnd < height) addStop(fadeEnd, outsideAlpha);
+    addStop(height, alphaAt(height, fadeStart, coreStart, coreEnd, fadeEnd, coreAlpha, outsideAlpha));
 
     return `linear-gradient(to bottom, ${stops.join(', ')})`;
 }
@@ -680,13 +680,17 @@ function initExtension() {
     let isSuspended = false;
     let focusedParas = [];
     let nearParas = [];
-    let maskedParas = [];
     let lastAnchorPara = null;
     let manualTapUntil = 0;
     let manualTargetY = null;
     let rafId = null;
     let envRafId = null;
     let blurTimer = null;
+
+    // 长段遮罩丝滑动画状态表
+    const paraAnimStates = new Map();
+    let maskAnimRafId = null;
+    let maskAnimLastTime = 0;
 
     const controlRoots = [];
 
@@ -790,24 +794,41 @@ function initExtension() {
         return document.getElementById('chat');
     }
 
-    function clearParagraphMasks() {
-        maskedParas.forEach((el) => {
-            el.style.maskImage = '';
-            el.style.webkitMaskImage = '';
+    // 无感交还给 CSS（避免退出 mask-managed 时再闪一次 transition）
+    function releaseMaskManaged(el) {
+        el.style.transition = 'none';
+        el.classList.remove('adhd-yuki-mask-managed');
+        el.style.maskImage = '';
+        el.style.webkitMaskImage = '';
+        void el.offsetWidth;
+        el.style.transition = '';
+    }
+
+    function resetAllParagraphMasksImmediate() {
+        if (maskAnimRafId !== null) {
+            cancelAnimationFrame(maskAnimRafId);
+            maskAnimRafId = null;
+        }
+        maskAnimLastTime = 0;
+        paraAnimStates.forEach((_state, el) => {
+            if (document.body.contains(el)) {
+                releaseMaskManaged(el);
+            }
         });
-        maskedParas = [];
+        paraAnimStates.clear();
+        document.querySelectorAll('#chat .mes_text p.adhd-yuki-mask-managed').forEach((el) => {
+            releaseMaskManaged(el);
+        });
     }
 
     function clearFocusedParagraphs() {
-        clearParagraphMasks();
+        resetAllParagraphMasksImmediate();
         focusedParas.forEach((el) => el.classList.remove('adhd-yuki-focused'));
         nearParas.forEach((el) => el.classList.remove('adhd-yuki-near'));
         focusedParas = [];
         nearParas = [];
         document.querySelectorAll('#chat .mes_text p.adhd-yuki-focused, #chat .mes_text p.adhd-yuki-near').forEach((el) => {
             el.classList.remove('adhd-yuki-focused', 'adhd-yuki-near');
-            el.style.maskImage = '';
-            el.style.webkitMaskImage = '';
         });
     }
 
@@ -822,7 +843,6 @@ function initExtension() {
     function getParaDimValues() {
         const dimOpacity = clamp(Number(settings.dimOpacity) || 0.75, 0.15, 0.85);
         const paraDim = clamp(1 - dimOpacity, 0.12, 0.85);
-        // 克制半亮幅度：暗 25% → 半亮 40% → 全亮 100%
         const paraNear = clamp(paraDim + (1 - paraDim) * 0.2, paraDim, 0.9);
         return { dimOpacity, paraDim, paraNear };
     }
@@ -835,23 +855,109 @@ function initExtension() {
         return chatRect.top + chatRect.height * posRatio;
     }
 
-    // 对长段按行施加渐隐柔光遮罩（不拆句子、不改 DOM）
-    function updateLongParagraphMasks(overrideTargetY = null) {
-        clearParagraphMasks();
-        if (isSuspended || !settings.focusEnabled || settings.focusMode !== 'paragraph' || !settings.paraLongLine) {
+    function renderMaskState(el, state, rect, lineH) {
+        const grad = buildLineMaskGradient(
+            rect.height,
+            clamp(state.localY, 0, rect.height),
+            lineH,
+            state.coreAlpha,
+            state.outsideAlpha,
+            Boolean(settings.paraFeather),
+        );
+        el.style.webkitMaskImage = grad;
+        el.style.maskImage = grad;
+    }
+
+    function ensureMaskAnimRunning() {
+        if (maskAnimRafId !== null) return;
+        maskAnimLastTime = 0;
+        maskAnimRafId = requestAnimationFrame(stepMaskAnimations);
+    }
+
+    function stepMaskAnimations(now) {
+        maskAnimRafId = null;
+        if (isSuspended || !settings.focusEnabled || settings.focusMode !== 'paragraph') {
+            resetAllParagraphMasksImmediate();
             return;
         }
-        if (!focusedParas.length) return;
+
+        const dt = maskAnimLastTime ? Math.min(0.064, Math.max(0.004, (now - maskAnimLastTime) / 1000)) : 0.016;
+        maskAnimLastTime = now;
+
+        // Alpha 约 0.72s 柔和落定；亮行位置轻微阻尼跟随
+        const fAlpha = 1 - Math.exp(-4.2 * dt);
+        const fY = 1 - Math.exp(-12 * dt);
+
+        let needsMoreFrames = false;
+
+        for (const [el, state] of Array.from(paraAnimStates.entries())) {
+            if (!document.body.contains(el)) {
+                paraAnimStates.delete(el);
+                continue;
+            }
+
+            const rect = el.getBoundingClientRect();
+            if (rect.height <= 0) {
+                releaseMaskManaged(el);
+                paraAnimStates.delete(el);
+                continue;
+            }
+            const lineH = getParagraphLineHeight(el);
+
+            state.coreAlpha += (state.targetCore - state.coreAlpha) * fAlpha;
+            state.outsideAlpha += (state.targetOutside - state.outsideAlpha) * fAlpha;
+            if (state.isFocused) {
+                state.localY += (state.targetLocalY - state.localY) * fY;
+            }
+
+            const alphaDone =
+                Math.abs(state.targetCore - state.coreAlpha) < 0.006 &&
+                Math.abs(state.targetOutside - state.outsideAlpha) < 0.006;
+            const yDone = !state.isFocused || Math.abs(state.targetLocalY - state.localY) < 0.6;
+
+            if (alphaDone) {
+                state.coreAlpha = state.targetCore;
+                state.outsideAlpha = state.targetOutside;
+            }
+            if (yDone && state.isFocused) {
+                state.localY = state.targetLocalY;
+            }
+
+            // 已退场且亮度完全均匀时，无感交还给 CSS
+            if (!state.isFocused && alphaDone) {
+                releaseMaskManaged(el);
+                paraAnimStates.delete(el);
+                continue;
+            }
+
+            renderMaskState(el, state, rect, lineH);
+            if (!alphaDone || !yDone) {
+                needsMoreFrames = true;
+            }
+        }
+
+        if (needsMoreFrames) {
+            maskAnimRafId = requestAnimationFrame(stepMaskAnimations);
+        } else {
+            maskAnimLastTime = 0;
+        }
+    }
+
+    // 同步长段遮罩的目标状态（平滑进退场，零骤黑、零闪亮）
+    function syncLongParagraphMaskTargets(overrideTargetY = null) {
+        if (isSuspended || !settings.focusEnabled || settings.focusMode !== 'paragraph') {
+            resetAllParagraphMasksImmediate();
+            return;
+        }
 
         const chatEl = getChatEl();
         if (!chatEl) return;
         const chatRect = chatEl.getBoundingClientRect();
         if (chatRect.height <= 0) return;
 
-        const { paraDim } = getParaDimValues();
+        const { paraDim, paraNear } = getParaDimValues();
         let targetY = overrideTargetY !== null ? overrideTargetY : getTargetViewportY(chatRect);
 
-        // 未开底部留白且触底时，让亮行平滑落到最后一段底部
         if (overrideTargetY === null && !settings.bottomPadEnabled) {
             const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
             if (maxScroll > 0 && maxScroll - chatEl.scrollTop <= 8) {
@@ -864,22 +970,60 @@ function initExtension() {
             }
         }
 
-        const nextMasked = [];
-        for (const p of focusedParas) {
-            const rect = p.getBoundingClientRect();
-            const lineH = getParagraphLineHeight(p);
-            const isLong = rect.height >= lineH * 5.2 || rect.height >= chatRect.height * 0.3;
-            if (!isLong) continue;
+        const focusedSet = new Set(focusedParas);
+        const nearSet = new Set(nearParas);
+        const activeLongSet = new Set();
 
-            const localY = clamp(targetY - rect.top, 0, rect.height);
-            const grad = buildLineMaskGradient(rect.height, localY, lineH, paraDim, Boolean(settings.paraFeather));
-            p.style.webkitMaskImage = grad;
-            p.style.maskImage = grad;
-            nextMasked.push(p);
+        if (settings.paraLongLine) {
+            for (const p of focusedParas) {
+                const rect = p.getBoundingClientRect();
+                const lineH = getParagraphLineHeight(p);
+                const isLong = rect.height >= lineH * 5.2 || rect.height >= chatRect.height * 0.3;
+                if (!isLong) continue;
+
+                activeLongSet.add(p);
+                const nextLocalY = clamp(targetY - rect.top, 0, rect.height);
+                let state = paraAnimStates.get(p);
+
+                if (!state) {
+                    // 从段落当前实际显示透明度起步，保证第 0 帧零跳变
+                    const currentOpacity = clamp(parseFloat(window.getComputedStyle(p).opacity) || paraDim, paraDim, 1);
+                    state = {
+                        coreAlpha: currentOpacity,
+                        outsideAlpha: currentOpacity,
+                        targetCore: 1,
+                        targetOutside: paraDim,
+                        localY: nextLocalY,
+                        targetLocalY: nextLocalY,
+                        isFocused: true,
+                    };
+                    paraAnimStates.set(p, state);
+                    p.classList.add('adhd-yuki-mask-managed');
+                    renderMaskState(p, state, rect, lineH);
+                } else {
+                    state.isFocused = true;
+                    state.targetCore = 1;
+                    state.targetOutside = paraDim;
+                    state.targetLocalY = nextLocalY;
+                }
+            }
         }
-        maskedParas = nextMasked;
+
+        // 不再属于当前长段焦点的段落：原地柔暗回到对应的 near / dim 亮度
+        for (const [el, state] of paraAnimStates.entries()) {
+            if (activeLongSet.has(el)) continue;
+            const baseTarget = focusedSet.has(el) ? 1 : (nearSet.has(el) ? paraNear : paraDim);
+            state.isFocused = false;
+            state.targetCore = baseTarget;
+            state.targetOutside = baseTarget;
+        }
+
+        if (paraAnimStates.size > 0) {
+            ensureMaskAnimRunning();
+        }
     }
 
+    // 差量更新 class，避免先清空再重加打断 CSS 过渡
     function setFocusedRange(paras, anchorIdx, alignEnd = false, overrideTargetY = null) {
         if (!paras.length) return;
         const { start, end } = computeFocusedWindow(paras.length, anchorIdx, settings.paraCount, alignEnd);
@@ -892,18 +1036,29 @@ function initExtension() {
             if (end + 1 < paras.length) nextNear.push(paras[end + 1]);
         }
 
-        const sameFocused = nextFocused.length === focusedParas.length && nextFocused.every((el, i) => el === focusedParas[i]);
-        const sameNear = nextNear.length === nearParas.length && nextNear.every((el, i) => el === nearParas[i]);
+        const nextFocusedSet = new Set(nextFocused);
+        const nextNearSet = new Set(nextNear);
 
-        if (!sameFocused || !sameNear) {
-            clearFocusedParagraphs();
-            nextFocused.forEach((el) => el.classList.add('adhd-yuki-focused'));
-            nextNear.forEach((el) => el.classList.add('adhd-yuki-near'));
-            focusedParas = nextFocused;
-            nearParas = nextNear;
-        }
+        focusedParas.forEach((el) => {
+            if (!nextFocusedSet.has(el)) el.classList.remove('adhd-yuki-focused');
+        });
+        nearParas.forEach((el) => {
+            if (!nextNearSet.has(el)) el.classList.remove('adhd-yuki-near');
+        });
+
+        nextFocused.forEach((el) => {
+            el.classList.remove('adhd-yuki-near');
+            el.classList.add('adhd-yuki-focused');
+        });
+        nextNear.forEach((el) => {
+            el.classList.remove('adhd-yuki-focused');
+            el.classList.add('adhd-yuki-near');
+        });
+
+        focusedParas = nextFocused;
+        nearParas = nextNear;
         lastAnchorPara = paras[safeAnchor];
-        updateLongParagraphMasks(overrideTargetY);
+        syncLongParagraphMaskTargets(overrideTargetY);
     }
 
     function pickParagraphsNearTarget(skipHysteresis = false) {
@@ -1114,10 +1269,10 @@ function initExtension() {
                         manualTargetY = null;
                         pickParagraphsNearTarget(false);
                     } else {
-                        updateLongParagraphMasks();
+                        syncLongParagraphMaskTargets();
                     }
                 } else {
-                    updateLongParagraphMasks();
+                    syncLongParagraphMaskTargets();
                 }
             }
         });
@@ -1757,6 +1912,7 @@ function initExtension() {
     eventSource.on(event_types.CHAT_CHANGED, () => {
         lastAnchorPara = null;
         manualTargetY = null;
+        clearFocusedParagraphs();
         bindChatScrollListener();
         scheduleEnvironmentCheck();
     });
