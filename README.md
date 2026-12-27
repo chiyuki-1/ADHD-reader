@@ -45,4 +45,4 @@
 2. 选择 **Install extension（安装扩展）**。
 3. 粘贴本仓库链接并确认安装：
    ```text
-   https://github.com/你的用户名/ADHD-reader
+   [https://github.com/你的用户名/ADHD-reader](https://github.com/chiyuki-1/ADHD-reader)
