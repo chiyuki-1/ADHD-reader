@@ -1,24 +1,22 @@
 const MODULE_NAME = 'adhd_reader_yuki';
+const OLD_DEFAULT_ICON_URL = 'https://pub-48dc71658f41402c99bcd8033a8a0b60.r2.dev/a51809f2clccf6be3ed8afdbc8009f8a.png';
 const DEFAULT_ICON_URL = 'https://pub-48dc71658f41402c99bcd8033a8a0b60.r2.dev/%E6%9C%AA%E6%A0%87%E9%A2%98-1.png';
 const EDGE_MARGIN = 8;
-
-const THEMES = [
-    { id: 'mono-light', name: '极简白', bg: '#ffffff', accent: '#2e2e2e' },
-    { id: 'choco-vanilla', name: '可可香草', bg: '#2c0f0b', accent: '#691714' },
-    { id: 'ice-slate', name: '冰蓝石板', bg: '#1f2634', accent: '#b2d5e5' },
-    { id: 'gray-pink', name: '格雷粉灰', bg: '#333333', accent: '#fc7ea8' },
-    { id: 'graphite-dark', name: '曜石灰', bg: '#1e1e21', accent: '#d4d4dc' },
-];
-
-const NIGHT_THEMES = THEMES.filter((t) => t.id !== 'mono-light');
-const VALID_THEME_IDS = new Set(THEMES.map((t) => t.id));
-const VALID_NIGHT_THEME_IDS = new Set(NIGHT_THEMES.map((t) => t.id));
 
 const HAN_CHAR_RE = /[\u4e00-\u9fff]/;
 const BOLD_SKIP_TAGS = new Set([
     'CODE', 'PRE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT',
     'SELECT', 'BUTTON', 'STRONG', 'B', 'A', 'SVG', 'MATH',
 ]);
+
+const DAY_THEMES = [
+    { id: 'mono', label: '素白', bg: '#fafafa', accent: '#2d2d2d' },
+    { id: 'vanilla', label: '奶咖', bg: '#f7f1e3', accent: '#691714' },
+    { id: 'iceblue', label: '雾蓝', bg: '#f2f7fa', accent: '#b2d5e5' },
+    { id: 'graypink', label: '格雷', bg: '#f6f6f6', accent: '#fc7ea8' },
+];
+
+const VALID_DAY_THEMES = new Set(DAY_THEMES.map((t) => t.id));
 
 const PREVIEW_PARAS = [
     ['100%', '74%'],
@@ -30,9 +28,9 @@ const PREVIEW_PARAS = [
 ];
 
 const DEFAULT_SETTINGS = Object.freeze({
-    theme: 'mono-light',
-    autoNightMode: true,
-    nightTheme: 'graphite-dark',
+    theme: 'mono',
+    autoNight: true,
+    forceNight: false,
 
     fabEnabled: true,
     fabSize: 40,
@@ -65,47 +63,25 @@ function getSettings() {
     if (!extensionSettings[MODULE_NAME]) {
         extensionSettings[MODULE_NAME] = { ...DEFAULT_SETTINGS };
     }
-    const target = extensionSettings[MODULE_NAME];
+    const s = extensionSettings[MODULE_NAME];
     for (const key of Object.keys(DEFAULT_SETTINGS)) {
-        if (!Object.hasOwn(target, key)) {
-            target[key] = DEFAULT_SETTINGS[key];
+        if (!Object.hasOwn(s, key)) {
+            s[key] = DEFAULT_SETTINGS[key];
         }
     }
-    if (!VALID_THEME_IDS.has(target.theme)) {
-        target.theme = DEFAULT_SETTINGS.theme;
+    if (!VALID_DAY_THEMES.has(s.theme)) {
+        s.theme = DEFAULT_SETTINGS.theme;
     }
-    if (!VALID_NIGHT_THEME_IDS.has(target.nightTheme)) {
-        target.nightTheme = DEFAULT_SETTINGS.nightTheme;
+    if (s.iconUrl === OLD_DEFAULT_ICON_URL) {
+        s.iconUrl = DEFAULT_ICON_URL;
+        saveSettings();
     }
-    return target;
+    return s;
 }
 
 function saveSettings() {
     const { saveSettingsDebounced } = SillyTavern.getContext();
     saveSettingsDebounced();
-}
-
-function getSystemDarkQuery() {
-    return window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-}
-
-function isSystemDark() {
-    const mq = getSystemDarkQuery();
-    return Boolean(mq && mq.matches);
-}
-
-function getActiveThemeInfo(settings) {
-    const useNight = Boolean(settings.autoNightMode) && isSystemDark();
-    const id = useNight ? settings.nightTheme : settings.theme;
-    const safeId = VALID_THEME_IDS.has(id) ? id : DEFAULT_SETTINGS.theme;
-    const meta = THEMES.find((t) => t.id === safeId) || THEMES[0];
-    return { id: safeId, name: meta.name, useNight };
-}
-
-function applyTheme(settings) {
-    const active = getActiveThemeInfo(settings);
-    document.documentElement.dataset.adhdTheme = active.id;
-    return active;
 }
 
 function isValidIconUrl(url) {
@@ -456,6 +432,18 @@ function applyBoldAll(settings, suspended = false, force = false) {
     });
 }
 
+function buildThemeButtonsMarkup() {
+    return DAY_THEMES.map((t) => `
+        <button type="button" class="adhd-yuki-theme-btn" data-role="theme-btn" data-theme="${t.id}">
+            <span class="adhd-yuki-theme-swatch">
+                <span style="background:${t.bg};"></span>
+                <span style="background:${t.accent};"></span>
+            </span>
+            <span>${t.label}</span>
+        </button>
+    `).join('');
+}
+
 function buildPhoneParasMarkup() {
     return PREVIEW_PARAS.map((lines) => {
         const lineHtml = lines
@@ -463,18 +451,6 @@ function buildPhoneParasMarkup() {
             .join('');
         return `<div class="adhd-yuki-phone-para" data-role="phone-para">${lineHtml}</div>`;
     }).join('');
-}
-
-function buildThemeButtonsMarkup(list, role, extraClass = '') {
-    return list.map((t) => `
-        <button type="button" class="adhd-yuki-theme-btn ${extraClass}" data-role="${role}" data-theme-id="${t.id}">
-            <span class="adhd-yuki-swatch">
-                <span style="background:${t.bg};"></span>
-                <span style="background:${t.accent};"></span>
-            </span>
-            <span>${t.name}</span>
-        </button>
-    `).join('');
 }
 
 function buildControlsMarkup(scope) {
@@ -501,7 +477,7 @@ function buildControlsMarkup(scope) {
                     <span class="adhd-yuki-label">聚光段数</span>
                     <span class="adhd-yuki-value" data-role="para-count-val"></span>
                 </div>
-                <div class="adhd-yuki-segmented" style="margin-bottom:0;">
+                <div class="adhd-yuki-segmented">
                     <button type="button" class="adhd-yuki-seg-btn" data-role="para-count-btn" data-count="1">1 段</button>
                     <button type="button" class="adhd-yuki-seg-btn" data-role="para-count-btn" data-count="2">2 段</button>
                     <button type="button" class="adhd-yuki-seg-btn" data-role="para-count-btn" data-count="3">3 段</button>
@@ -614,29 +590,28 @@ function buildControlsMarkup(scope) {
 
         <div class="adhd-yuki-section">
             <div class="adhd-yuki-section-head">
-                <span class="adhd-yuki-section-title">界面配色</span>
-                <span class="adhd-yuki-section-note" data-role="active-theme-note"></span>
+                <span class="adhd-yuki-section-title">面板配色</span>
+                <span class="adhd-yuki-value" data-role="theme-state-val"></span>
             </div>
 
             <div class="adhd-yuki-theme-grid">
-                ${buildThemeButtonsMarkup(THEMES, 'theme-btn')}
+                ${buildThemeButtonsMarkup()}
             </div>
 
             <div class="adhd-yuki-toggle-row">
-                <span class="adhd-yuki-label">跟随系统夜间模式</span>
+                <span class="adhd-yuki-label">跟随手机夜间模式</span>
                 <label class="adhd-yuki-switch">
                     <input type="checkbox" data-role="auto-night-toggle" />
                     <span class="adhd-yuki-switch-track"></span>
                 </label>
             </div>
 
-            <div class="adhd-yuki-night-wrap" data-role="night-theme-wrap">
-                <div class="adhd-yuki-control-meta">
-                    <span class="adhd-yuki-label">夜间配色</span>
-                </div>
-                <div class="adhd-yuki-theme-grid is-last">
-                    ${buildThemeButtonsMarkup(NIGHT_THEMES, 'night-theme-btn')}
-                </div>
+            <div class="adhd-yuki-toggle-row">
+                <span class="adhd-yuki-label">手动夜间配色</span>
+                <label class="adhd-yuki-switch">
+                    <input type="checkbox" data-role="force-night-toggle" />
+                    <span class="adhd-yuki-switch-track"></span>
+                </label>
             </div>
         </div>
 
@@ -690,8 +665,9 @@ function initExtension() {
     if (document.getElementById('adhd-yuki-fab')) return;
 
     const settings = getSettings();
-    applyTheme(settings);
     applyFabAppearance(settings);
+
+    const darkMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
     let isSuspended = false;
     let focusedParas = [];
@@ -744,6 +720,25 @@ function initExtension() {
     document.body.append(fab, backdrop, panel);
     controlRoots.push(panel);
 
+    function getEffectiveTheme() {
+        const systemDark = Boolean(darkMedia && darkMedia.matches);
+        if (settings.forceNight || (settings.autoNight && systemDark)) {
+            return 'night';
+        }
+        return VALID_DAY_THEMES.has(settings.theme) ? settings.theme : 'mono';
+    }
+
+    function applyTheme() {
+        const effective = getEffectiveTheme();
+        fab.setAttribute('data-adhd-theme', effective);
+        backdrop.setAttribute('data-adhd-theme', effective);
+        panel.setAttribute('data-adhd-theme', effective);
+        const extRoot = document.getElementById('adhd-yuki-ext-settings');
+        if (extRoot) {
+            extRoot.setAttribute('data-adhd-theme', effective);
+        }
+    }
+
     function mountExtensionDrawer() {
         if (document.getElementById('adhd-yuki-ext-settings')) return;
         const container = document.getElementById('extensions_settings') || document.getElementById('extensions_settings2');
@@ -767,6 +762,7 @@ function initExtension() {
         container.appendChild(wrapper);
         controlRoots.push(wrapper);
         bindControlRoot(wrapper);
+        applyTheme();
     }
 
     function openPanel() {
@@ -1299,7 +1295,10 @@ function initExtension() {
     }
 
     function syncAllUI() {
-        const activeTheme = applyTheme(settings);
+        const effectiveTheme = getEffectiveTheme();
+        const themeLabel = effectiveTheme === 'night'
+            ? '夜间'
+            : (DAY_THEMES.find((t) => t.id === effectiveTheme)?.label || '素白');
         const fabSize = getFabSize(settings);
         const fabOpacity = clamp(Number(settings.fabOpacity ?? DEFAULT_SETTINGS.fabOpacity), 0.15, 1);
         const paraCount = clamp(Math.round(Number(settings.paraCount) || 1), 1, 3);
@@ -1309,6 +1308,19 @@ function initExtension() {
         const isLocalIcon = /^data:image\//i.test(iconUrl);
 
         controlRoots.forEach((root) => {
+            const themeStateVal = root.querySelector('[data-role="theme-state-val"]');
+            if (themeStateVal) themeStateVal.textContent = themeLabel;
+
+            root.querySelectorAll('[data-role="theme-btn"]').forEach((btn) => {
+                btn.classList.toggle('is-active', btn.dataset.theme === settings.theme);
+            });
+
+            const autoNightToggle = root.querySelector('[data-role="auto-night-toggle"]');
+            if (autoNightToggle) autoNightToggle.checked = Boolean(settings.autoNight);
+
+            const forceNightToggle = root.querySelector('[data-role="force-night-toggle"]');
+            if (forceNightToggle) forceNightToggle.checked = Boolean(settings.forceNight);
+
             const focusToggle = root.querySelector('[data-role="focus-toggle"]');
             if (focusToggle) focusToggle.checked = Boolean(settings.focusEnabled);
 
@@ -1357,23 +1369,6 @@ function initExtension() {
             if (pgInput) pgInput.value = String(settings.paraGap);
             if (pgVal) pgVal.textContent = `${Number(settings.paraGap).toFixed(1)}em`;
 
-            const activeNote = root.querySelector('[data-role="active-theme-note"]');
-            if (activeNote) {
-                activeNote.textContent = activeTheme.useNight
-                    ? `夜间 · ${activeTheme.name}`
-                    : activeTheme.name;
-            }
-            root.querySelectorAll('[data-role="theme-btn"]').forEach((btn) => {
-                btn.classList.toggle('is-active', btn.dataset.themeId === settings.theme);
-            });
-            const autoNightToggle = root.querySelector('[data-role="auto-night-toggle"]');
-            if (autoNightToggle) autoNightToggle.checked = Boolean(settings.autoNightMode);
-            const nightWrap = root.querySelector('[data-role="night-theme-wrap"]');
-            if (nightWrap) nightWrap.classList.toggle('adhd-yuki-hidden', !settings.autoNightMode);
-            root.querySelectorAll('[data-role="night-theme-btn"]').forEach((btn) => {
-                btn.classList.toggle('is-active', btn.dataset.themeId === settings.nightTheme);
-            });
-
             const fabToggle = root.querySelector('[data-role="fab-toggle"]');
             if (fabToggle) fabToggle.checked = Boolean(settings.fabEnabled);
 
@@ -1400,6 +1395,31 @@ function initExtension() {
         root.dataset.adhdYukiCtrlBound = '1';
 
         const q = (role) => root.querySelector(`[data-role="${role}"]`);
+
+        root.querySelectorAll('[data-role="theme-btn"]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (!VALID_DAY_THEMES.has(btn.dataset.theme)) return;
+                settings.theme = btn.dataset.theme;
+                settings.forceNight = false;
+                applyTheme();
+                syncAllUI();
+                saveSettings();
+            });
+        });
+
+        q('auto-night-toggle')?.addEventListener('change', (e) => {
+            settings.autoNight = e.target.checked;
+            applyTheme();
+            syncAllUI();
+            saveSettings();
+        });
+
+        q('force-night-toggle')?.addEventListener('change', (e) => {
+            settings.forceNight = e.target.checked;
+            applyTheme();
+            syncAllUI();
+            saveSettings();
+        });
 
         q('focus-toggle')?.addEventListener('change', (e) => {
             settings.focusEnabled = e.target.checked;
@@ -1578,32 +1598,6 @@ function initExtension() {
             saveSettings();
         });
 
-        root.querySelectorAll('[data-role="theme-btn"]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const id = btn.dataset.themeId;
-                if (!VALID_THEME_IDS.has(id)) return;
-                settings.theme = id;
-                syncAllUI();
-                saveSettings();
-            });
-        });
-
-        q('auto-night-toggle')?.addEventListener('change', (e) => {
-            settings.autoNightMode = e.target.checked;
-            syncAllUI();
-            saveSettings();
-        });
-
-        root.querySelectorAll('[data-role="night-theme-btn"]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const id = btn.dataset.themeId;
-                if (!VALID_NIGHT_THEME_IDS.has(id)) return;
-                settings.nightTheme = id;
-                syncAllUI();
-                saveSettings();
-            });
-        });
-
         q('fab-toggle')?.addEventListener('change', (e) => {
             settings.fabEnabled = e.target.checked;
             syncAllUI();
@@ -1687,20 +1681,21 @@ function initExtension() {
     mountExtensionDrawer();
     bindChatScrollListener();
     observeEnvironment();
+    applyTheme();
     syncAllUI();
     refreshAllIcons(settings.iconUrl || DEFAULT_ICON_URL);
     positionFab(fab, settings);
     syncEnvironmentState();
 
-    const darkMq = getSystemDarkQuery();
-    if (darkMq) {
-        const handleSchemeChange = () => {
+    if (darkMedia) {
+        const onSchemeChange = () => {
+            applyTheme();
             syncAllUI();
         };
-        if (typeof darkMq.addEventListener === 'function') {
-            darkMq.addEventListener('change', handleSchemeChange);
-        } else if (typeof darkMq.addListener === 'function') {
-            darkMq.addListener(handleSchemeChange);
+        if (darkMedia.addEventListener) {
+            darkMedia.addEventListener('change', onSchemeChange);
+        } else if (darkMedia.addListener) {
+            darkMedia.addListener(onSchemeChange);
         }
     }
 

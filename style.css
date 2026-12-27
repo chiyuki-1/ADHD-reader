@@ -1,21 +1,4 @@
-:root,
-:root[data-adhd-theme="mono-light"] {
-    --adhd-surface: rgba(255, 255, 255, 0.97);
-    --adhd-surface-sub: rgba(46, 46, 46, 0.05);
-    --adhd-bg-solid: #f7f8f8;
-    --adhd-text: #2e2e2e;
-    --adhd-text-muted: rgba(46, 46, 46, 0.62);
-    --adhd-title: #2e2e2e;
-    --adhd-accent: #2e2e2e;
-    --adhd-accent-text: #ffffff;
-    --adhd-line: rgba(46, 46, 46, 0.14);
-    --adhd-line-strong: rgba(46, 46, 46, 0.34);
-    --adhd-backdrop: rgba(24, 24, 26, 0.32);
-    --adhd-switch-off-bg: #eef0f0;
-    --adhd-switch-off-thumb: #3a3a3a;
-    --adhd-switch-off-text: #5a5a5a;
-    --adhd-error: #a62b2b;
-
+:root {
     --adhd-yuki-line-height: 1.85;
     --adhd-yuki-para-gap: 1em;
     --adhd-yuki-para-dim: 0.25;
@@ -24,76 +7,89 @@
     --adhd-yuki-fab-size: 40px;
 }
 
-:root[data-adhd-theme="choco-vanilla"] {
-    --adhd-surface: rgba(44, 15, 11, 0.97);
-    --adhd-surface-sub: rgba(230, 214, 180, 0.07);
-    --adhd-bg-solid: #2c0f0b;
-    --adhd-text: #e6d6b4;
-    --adhd-text-muted: rgba(200, 192, 179, 0.72);
-    --adhd-title: #e6d6b4;
+[data-adhd-theme='mono'] {
+    --adhd-bg: rgba(250, 250, 250, 0.97);
+    --adhd-bg-sub: #efefef;
+    --adhd-ink: #262626;
+    --adhd-ink-muted: #6e6e6e;
+    --adhd-title: #3b3b3b;
+    --adhd-line: rgba(38, 38, 38, 0.12);
+    --adhd-line-strong: rgba(38, 38, 38, 0.26);
+    --adhd-accent: #2d2d2d;
+    --adhd-accent-ink: #ffffff;
+    --adhd-switch-off-bg: #e5e5e5;
+    --adhd-switch-off-knob: #ffffff;
+    --adhd-phone-bg: #ffffff;
+    --adhd-backdrop: rgba(0, 0, 0, 0.28);
+    --adhd-error: #a63a3a;
+}
+
+[data-adhd-theme='vanilla'] {
+    --adhd-bg: rgba(247, 241, 227, 0.97);
+    --adhd-bg-sub: #ede4cf;
+    --adhd-ink: #2c0f0b;
+    --adhd-ink-muted: #756558;
+    --adhd-title: #691714;
+    --adhd-line: rgba(44, 15, 11, 0.14);
+    --adhd-line-strong: rgba(44, 15, 11, 0.28);
     --adhd-accent: #691714;
-    --adhd-accent-text: #e6d6b4;
-    --adhd-line: rgba(200, 192, 179, 0.22);
-    --adhd-line-strong: rgba(200, 192, 179, 0.45);
-    --adhd-backdrop: rgba(20, 7, 5, 0.52);
-    --adhd-switch-off-bg: #220b08;
-    --adhd-switch-off-thumb: #c8c0b3;
-    --adhd-switch-off-text: #c8c0b3;
-    --adhd-error: #f0b2a8;
+    --adhd-accent-ink: #f7f1e3;
+    --adhd-switch-off-bg: #e6dac2;
+    --adhd-switch-off-knob: #fcf9f2;
+    --adhd-phone-bg: #fbf6eb;
+    --adhd-backdrop: rgba(44, 15, 11, 0.32);
+    --adhd-error: #691714;
 }
 
-:root[data-adhd-theme="ice-slate"] {
-    --adhd-surface: rgba(31, 38, 52, 0.97);
-    --adhd-surface-sub: rgba(2, 2, 2, 0.26);
-    --adhd-bg-solid: #1f2634;
-    --adhd-text: #e8f1f5;
-    --adhd-text-muted: rgba(178, 213, 229, 0.72);
-    --adhd-title: #b2d5e5;
+[data-adhd-theme='iceblue'] {
+    --adhd-bg: rgba(242, 247, 250, 0.97);
+    --adhd-bg-sub: #e4edf3;
+    --adhd-ink: #1f2634;
+    --adhd-ink-muted: #596678;
+    --adhd-title: #1f2634;
+    --adhd-line: rgba(31, 38, 52, 0.13);
+    --adhd-line-strong: rgba(31, 38, 52, 0.28);
     --adhd-accent: #b2d5e5;
-    --adhd-accent-text: #020202;
-    --adhd-line: rgba(178, 213, 229, 0.2);
-    --adhd-line-strong: rgba(178, 213, 229, 0.42);
-    --adhd-backdrop: rgba(2, 2, 2, 0.5);
-    --adhd-switch-off-bg: #151a24;
-    --adhd-switch-off-thumb: #b2d5e5;
-    --adhd-switch-off-text: #b2d5e5;
-    --adhd-error: #f5b3b3;
+    --adhd-accent-ink: #1f2634;
+    --adhd-switch-off-bg: #dce6ec;
+    --adhd-switch-off-knob: #ffffff;
+    --adhd-phone-bg: #f8fbfd;
+    --adhd-backdrop: rgba(2, 2, 2, 0.3);
+    --adhd-error: #9e3540;
 }
 
-:root[data-adhd-theme="gray-pink"] {
-    --adhd-surface: rgba(51, 51, 51, 0.97);
-    --adhd-surface-sub: rgba(114, 114, 114, 0.2);
-    --adhd-bg-solid: #333333;
-    --adhd-text: #f2f2f2;
-    --adhd-text-muted: rgba(242, 242, 242, 0.66);
-    --adhd-title: #fc7ea8;
+[data-adhd-theme='graypink'] {
+    --adhd-bg: rgba(246, 246, 246, 0.97);
+    --adhd-bg-sub: #ebebeb;
+    --adhd-ink: #333333;
+    --adhd-ink-muted: #727272;
+    --adhd-title: #333333;
+    --adhd-line: rgba(51, 51, 51, 0.13);
+    --adhd-line-strong: rgba(51, 51, 51, 0.28);
     --adhd-accent: #fc7ea8;
-    --adhd-accent-text: #222222;
-    --adhd-line: rgba(114, 114, 114, 0.55);
-    --adhd-line-strong: rgba(242, 242, 242, 0.36);
-    --adhd-backdrop: rgba(18, 18, 18, 0.5);
-    --adhd-switch-off-bg: #242424;
-    --adhd-switch-off-thumb: #dcdcdc;
-    --adhd-switch-off-text: #bdbdbd;
-    --adhd-error: #fc7ea8;
+    --adhd-accent-ink: #262626;
+    --adhd-switch-off-bg: #e0e0e0;
+    --adhd-switch-off-knob: #ffffff;
+    --adhd-phone-bg: #fcfcfc;
+    --adhd-backdrop: rgba(0, 0, 0, 0.3);
+    --adhd-error: #b8325e;
 }
 
-:root[data-adhd-theme="graphite-dark"] {
-    --adhd-surface: rgba(30, 30, 33, 0.97);
-    --adhd-surface-sub: rgba(255, 255, 255, 0.06);
-    --adhd-bg-solid: #1e1e21;
-    --adhd-text: #eaeaef;
-    --adhd-text-muted: rgba(234, 234, 239, 0.62);
-    --adhd-title: #eaeaef;
-    --adhd-accent: #d4d4dc;
-    --adhd-accent-text: #1c1c1f;
-    --adhd-line: rgba(234, 234, 239, 0.16);
-    --adhd-line-strong: rgba(234, 234, 239, 0.34);
-    --adhd-backdrop: rgba(0, 0, 0, 0.52);
-    --adhd-switch-off-bg: #17171a;
-    --adhd-switch-off-thumb: #c8c8d2;
-    --adhd-switch-off-text: #a6a6b2;
-    --adhd-error: #f0a4a4;
+[data-adhd-theme='night'] {
+    --adhd-bg: rgba(28, 29, 32, 0.96);
+    --adhd-bg-sub: rgba(255, 255, 255, 0.06);
+    --adhd-ink: #e8eaef;
+    --adhd-ink-muted: #969ba3;
+    --adhd-title: #c8cdd6;
+    --adhd-line: rgba(255, 255, 255, 0.12);
+    --adhd-line-strong: rgba(255, 255, 255, 0.26);
+    --adhd-accent: #d0d5dd;
+    --adhd-accent-ink: #1c1d20;
+    --adhd-switch-off-bg: #2b2d32;
+    --adhd-switch-off-knob: #c8cdd6;
+    --adhd-phone-bg: #151619;
+    --adhd-backdrop: rgba(0, 0, 0, 0.48);
+    --adhd-error: #e5989b;
 }
 
 body.adhd-yuki-spacing-on #chat .mes_text,
@@ -170,7 +166,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 }
 
 #adhd-yuki-fab.is-fallback {
-    background: var(--adhd-bg-solid);
+    background: var(--adhd-bg);
     border: 1px solid var(--adhd-line-strong);
     border-radius: 2px;
 }
@@ -190,7 +186,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     height: 100%;
     align-items: center;
     justify-content: center;
-    color: var(--adhd-text);
+    color: var(--adhd-ink);
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.04em;
@@ -225,13 +221,13 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     padding: 0 16px calc(14px + env(safe-area-inset-bottom, 0px));
     border-radius: 4px;
     border: 1px solid var(--adhd-line-strong);
-    background: var(--adhd-surface);
-    color: var(--adhd-text);
+    background: var(--adhd-bg);
+    color: var(--adhd-ink);
     box-shadow: none;
     transform: translateY(115%);
     opacity: 0;
     pointer-events: none;
-    transition: transform 0.2s ease, opacity 0.18s ease;
+    transition: transform 0.2s ease, opacity 0.18s ease, background 0.2s ease, color 0.2s ease;
     box-sizing: border-box;
     font-size: 13px;
     line-height: 1.4;
@@ -257,19 +253,16 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     padding: 2px 14px 14px;
     border: 1px solid var(--adhd-line-strong);
     border-radius: 4px;
-    background: var(--adhd-surface);
-    color: var(--adhd-text);
+    background: var(--adhd-bg);
+    color: var(--adhd-ink);
     font-size: 13px;
     line-height: 1.4;
+    transition: background 0.2s ease, color 0.2s ease;
 }
 
 #adhd-yuki-ext-settings .adhd-yuki-section:last-child {
     border-bottom: none;
     padding-bottom: 2px;
-}
-
-.adhd-yuki-hidden {
-    display: none !important;
 }
 
 .adhd-yuki-header {
@@ -284,7 +277,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.03em;
-    color: var(--adhd-text);
+    color: var(--adhd-ink);
 }
 
 .adhd-yuki-close {
@@ -295,7 +288,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border: 1px solid transparent;
     border-radius: 2px;
     background: transparent;
-    color: var(--adhd-text);
+    color: var(--adhd-ink);
     font-size: 20px;
     line-height: 1;
     display: flex;
@@ -307,7 +300,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 
 .adhd-yuki-close:active {
     border-color: var(--adhd-line-strong);
-    background: var(--adhd-surface-sub);
+    background: var(--adhd-bg-sub);
 }
 
 .adhd-yuki-section {
@@ -338,63 +331,49 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     color: var(--adhd-title);
 }
 
-.adhd-yuki-section-note {
-    font-size: 11px;
-    color: var(--adhd-text-muted);
-}
-
 .adhd-yuki-theme-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
     margin-bottom: 10px;
 }
 
-.adhd-yuki-theme-grid.is-last {
-    margin-bottom: 0;
-}
-
 .adhd-yuki-theme-btn {
-    height: 34px;
-    padding: 0 10px;
-    border: 1px solid var(--adhd-line);
+    padding: 6px 4px;
+    border: 1px solid var(--adhd-line-strong);
     border-radius: 2px;
-    background: var(--adhd-surface-sub);
-    color: var(--adhd-text);
+    background: transparent;
+    color: var(--adhd-ink);
     font-size: 12px;
     font-weight: 500;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
     cursor: pointer;
     box-shadow: none;
-    text-align: left;
 }
 
 .adhd-yuki-theme-btn.is-active {
     border-color: var(--adhd-accent);
-    background: var(--adhd-accent);
-    color: var(--adhd-accent-text);
+    background: var(--adhd-bg-sub);
     font-weight: 700;
 }
 
-.adhd-yuki-swatch {
-    width: 18px;
-    height: 12px;
-    flex-shrink: 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    border: 1px solid var(--adhd-line-strong);
+.adhd-yuki-theme-swatch {
+    width: 100%;
+    height: 16px;
     border-radius: 1px;
+    border: 1px solid var(--adhd-line);
+    display: grid;
+    grid-template-columns: 1fr 10px;
     overflow: hidden;
 }
 
-.adhd-yuki-theme-btn.is-active .adhd-yuki-swatch {
-    border-color: var(--adhd-accent-text);
-}
-
-.adhd-yuki-night-wrap {
-    margin-top: 10px;
+.adhd-yuki-theme-swatch span {
+    display: block;
+    width: 100%;
+    height: 100%;
 }
 
 .adhd-yuki-segmented {
@@ -411,7 +390,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border: none;
     border-radius: 0;
     background: transparent;
-    color: var(--adhd-text);
+    color: var(--adhd-ink);
     font-size: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
@@ -425,7 +404,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 
 .adhd-yuki-seg-btn.is-active {
     background: var(--adhd-accent);
-    color: var(--adhd-accent-text);
+    color: var(--adhd-accent-ink);
     font-weight: 700;
 }
 
@@ -444,7 +423,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     padding: 15px 10px 12px;
     border: 1px solid var(--adhd-line-strong);
     border-radius: 4px;
-    background: var(--adhd-bg-solid);
+    background: var(--adhd-phone-bg);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -486,7 +465,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 .adhd-yuki-phone-line {
     height: 3px;
     border-radius: 1px;
-    background: var(--adhd-text);
+    background: var(--adhd-ink);
 }
 
 .adhd-yuki-phone-marker {
@@ -536,7 +515,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 .adhd-yuki-pos-desc {
     font-size: 12px;
     line-height: 1.55;
-    color: var(--adhd-text-muted);
+    color: var(--adhd-ink-muted);
 }
 
 .adhd-yuki-pos-reset {
@@ -545,7 +524,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border: 1px solid var(--adhd-line-strong);
     border-radius: 2px;
     background: transparent;
-    color: var(--adhd-text);
+    color: var(--adhd-ink);
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -554,7 +533,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 }
 
 .adhd-yuki-pos-reset:active {
-    opacity: 0.8;
+    opacity: 0.78;
 }
 
 .adhd-yuki-switch {
@@ -597,7 +576,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     font-size: 11px;
     font-weight: 600;
     line-height: 1;
-    color: var(--adhd-switch-off-text);
+    color: var(--adhd-ink-muted);
 }
 
 .adhd-yuki-switch-track::after {
@@ -608,8 +587,9 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     width: 18px;
     height: 18px;
     border-radius: 1px;
-    background: var(--adhd-switch-off-thumb);
-    transition: transform 0.15s ease, background 0.15s ease;
+    background: var(--adhd-switch-off-knob);
+    border: 1px solid var(--adhd-line);
+    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
 .adhd-yuki-switch input:checked + .adhd-yuki-switch-track {
@@ -621,12 +601,13 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     content: '开';
     left: 7px;
     right: auto;
-    color: var(--adhd-accent-text);
+    color: var(--adhd-accent-ink);
 }
 
 .adhd-yuki-switch input:checked + .adhd-yuki-switch-track::after {
     transform: translateX(32px);
-    background: var(--adhd-accent-text);
+    background: var(--adhd-accent-ink);
+    border-color: transparent;
 }
 
 .adhd-yuki-toggle-row {
@@ -641,7 +622,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     margin-top: 8px;
     font-size: 12px;
     line-height: 1.5;
-    color: var(--adhd-text-muted);
+    color: var(--adhd-ink-muted);
 }
 
 .adhd-yuki-control {
@@ -662,13 +643,13 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 .adhd-yuki-label {
     font-size: 13px;
     font-weight: 500;
-    color: var(--adhd-text);
+    color: var(--adhd-ink);
 }
 
 .adhd-yuki-value {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
-    color: var(--adhd-text-muted);
+    color: var(--adhd-ink-muted);
 }
 
 .adhd-yuki-range {
@@ -702,7 +683,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     height: 16px;
     margin-top: -7px;
     border-radius: 1px;
-    border: 1px solid var(--adhd-bg-solid);
+    border: 1px solid var(--adhd-accent-ink);
     background: var(--adhd-accent);
     box-shadow: none;
 }
@@ -718,7 +699,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     width: 12px;
     height: 16px;
     border-radius: 1px;
-    border: 1px solid var(--adhd-bg-solid);
+    border: 1px solid var(--adhd-accent-ink);
     background: var(--adhd-accent);
     box-shadow: none;
 }
@@ -736,7 +717,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     flex-shrink: 0;
     border-radius: 2px;
     border: 1px solid var(--adhd-line);
-    background: var(--adhd-surface-sub);
+    background: transparent;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -754,7 +735,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     display: none;
     font-size: 13px;
     font-weight: 700;
-    color: var(--adhd-text);
+    color: var(--adhd-ink);
 }
 
 .adhd-yuki-input {
@@ -763,16 +744,16 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     height: 36px;
     padding: 0 10px;
     border-radius: 2px;
-    border: 1px solid var(--adhd-line);
-    background: var(--adhd-surface-sub);
-    color: var(--adhd-text);
+    border: 1px solid var(--adhd-line-strong);
+    background: var(--adhd-bg-sub);
+    color: var(--adhd-ink);
     font-size: 13px;
     outline: none;
     box-shadow: none;
 }
 
 .adhd-yuki-input::placeholder {
-    color: var(--adhd-text-muted);
+    color: var(--adhd-ink-muted);
 }
 
 .adhd-yuki-input:focus {
@@ -791,7 +772,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border-radius: 2px;
     border: 1px solid var(--adhd-line-strong);
     background: transparent;
-    color: var(--adhd-text);
+    color: var(--adhd-ink);
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -809,7 +790,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 .adhd-yuki-btn.is-primary {
     border-color: var(--adhd-accent);
     background: var(--adhd-accent);
-    color: var(--adhd-accent-text);
+    color: var(--adhd-accent-ink);
 }
 
 .adhd-yuki-btn.is-upload {
@@ -817,14 +798,14 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 }
 
 .adhd-yuki-btn:active {
-    opacity: 0.82;
+    opacity: 0.8;
 }
 
 .adhd-yuki-status {
     min-height: 18px;
     margin-top: 8px;
     font-size: 12px;
-    color: var(--adhd-text-muted);
+    color: var(--adhd-ink-muted);
 }
 
 .adhd-yuki-status.is-error {
