@@ -181,9 +181,7 @@ function alphaAt(y, fadeStart, coreStart, coreEnd, fadeEnd, coreAlpha, outsideAl
     return outsideAlpha + (coreAlpha - outsideAlpha) * clamp(t, 0, 1);
 }
 
-function buildLineMaskGradient(height, localY, lineH, coreAlpha, outsideAlpha, feathered) {
-    const fadePx = feathered ? Math.round(lineH * 1.5) : 4;
-    const halfCore = lineH * 1.5;
+function buildLineMaskGradient(height, localY, halfCore, fadePx, coreAlpha, outsideAlpha) {
     const coreStart = localY - halfCore;
     const coreEnd = localY + halfCore;
     const fadeStart = coreStart - fadePx;
@@ -682,6 +680,8 @@ function initExtension() {
     const paraAnimStates = new Map();
     let maskAnimRafId = null;
     let maskAnimLastTime = 0;
+    let currentViewportY = null;
+    let targetViewportY = null;
 
     const controlRoots = [];
 
@@ -806,6 +806,8 @@ function initExtension() {
             maskAnimRafId = null;
         }
         maskAnimLastTime = 0;
+        currentViewportY = null;
+        targetViewportY = null;
         paraAnimStates.forEach((_state, el) => {
             if (document.body.contains(el)) {
                 releaseMaskManaged(el);
@@ -866,14 +868,14 @@ function initExtension() {
         return chatRect.top + chatRect.height * posRatio;
     }
 
-    function renderMaskState(el, state, rect, lineH) {
+    function renderMaskState(el, state, rect, localY) {
         const grad = buildLineMaskGradient(
             rect.height,
-            clamp(state.localY, 0, rect.height),
-            lineH,
+            localY,
+            state.halfCore,
+            state.fadePx,
             state.coreAlpha,
             state.outsideAlpha,
-            Boolean(settings.paraFeather),
         );
         el.style.webkitMaskImage = grad;
         el.style.maskImage = grad;
@@ -898,7 +900,16 @@ function initExtension() {
         const fAlpha = 1 - Math.exp(-4.2 * dt);
         const fY = 1 - Math.exp(-12 * dt);
 
-        let needsMoreFrames = false;
+        let yDone = true;
+        if (currentViewportY !== null && targetViewportY !== null) {
+            currentViewportY += (targetViewportY - currentViewportY) * fY;
+            yDone = Math.abs(targetViewportY - currentViewportY) < 0.6;
+            if (yDone) {
+                currentViewportY = targetViewportY;
+            }
+        }
+
+        let needsMoreFrames = !yDone;
 
         for (const [el, state] of Array.from(paraAnimStates.entries())) {
             if (!document.body.contains(el)) {
@@ -912,25 +923,17 @@ function initExtension() {
                 paraAnimStates.delete(el);
                 continue;
             }
-            const lineH = getParagraphLineHeight(el);
 
             state.coreAlpha += (state.targetCore - state.coreAlpha) * fAlpha;
             state.outsideAlpha += (state.targetOutside - state.outsideAlpha) * fAlpha;
-            if (state.isFocused) {
-                state.localY += (state.targetLocalY - state.localY) * fY;
-            }
 
             const alphaDone =
                 Math.abs(state.targetCore - state.coreAlpha) < 0.006 &&
                 Math.abs(state.targetOutside - state.outsideAlpha) < 0.006;
-            const yDone = !state.isFocused || Math.abs(state.targetLocalY - state.localY) < 0.6;
 
             if (alphaDone) {
                 state.coreAlpha = state.targetCore;
                 state.outsideAlpha = state.targetOutside;
-            }
-            if (yDone && state.isFocused) {
-                state.localY = state.targetLocalY;
             }
 
             if (!state.isFocused && alphaDone) {
@@ -939,8 +942,16 @@ function initExtension() {
                 continue;
             }
 
-            renderMaskState(el, state, rect, lineH);
-            if (!alphaDone || !yDone) {
+            let localY;
+            if (state.isFocused && currentViewportY !== null) {
+                localY = currentViewportY - rect.top;
+                state.frozenLocalY = localY;
+            } else {
+                localY = state.frozenLocalY;
+            }
+
+            renderMaskState(el, state, rect, localY);
+            if (!alphaDone) {
                 needsMoreFrames = true;
             }
         }
@@ -949,6 +960,10 @@ function initExtension() {
             maskAnimRafId = requestAnimationFrame(stepMaskAnimations);
         } else {
             maskAnimLastTime = 0;
+            if (paraAnimStates.size === 0) {
+                currentViewportY = null;
+                targetViewportY = null;
+            }
         }
     }
 
@@ -964,21 +979,50 @@ function initExtension() {
         if (chatRect.height <= 0) return;
 
         const { paraDim, paraNear } = getParaDimValues();
-        const targetY = overrideTargetY !== null ? overrideTargetY : getEffectiveTargetY(chatEl, chatRect);
+        const nextTargetY = overrideTargetY !== null ? overrideTargetY : getEffectiveTargetY(chatEl, chatRect);
 
         const focusedSet = new Set(focusedParas);
         const nearSet = new Set(nearParas);
-        const activeLongSet = new Set();
+        const activeMaskedSet = new Set();
 
-        if (settings.paraLongLine) {
+        const safeCount = clamp(Math.round(Number(settings.paraCount) || 1), 1, 3);
+        let shouldMaskGroup = false;
+        let avgLineH = 26;
+
+        if (settings.paraLongLine && focusedParas.length > 0) {
+            let sumLineH = 0;
+            let totalH = 0;
             for (const p of focusedParas) {
                 const rect = p.getBoundingClientRect();
-                const lineH = getParagraphLineHeight(p);
-                const isLong = rect.height >= lineH * 5.2 || rect.height >= chatRect.height * 0.3;
-                if (!isLong) continue;
+                const lh = getParagraphLineHeight(p);
+                sumLineH += lh;
+                totalH += rect.height;
+                if (rect.height >= lh * 5.2 || rect.height >= chatRect.height * 0.3) {
+                    shouldMaskGroup = true;
+                }
+            }
+            avgLineH = sumLineH / focusedParas.length;
+            const groupHalfCore = avgLineH * 1.5 * safeCount;
+            if (totalH > groupHalfCore * 2.2) {
+                shouldMaskGroup = true;
+            }
+        }
 
-                activeLongSet.add(p);
-                const nextLocalY = clamp(targetY - rect.top, 0, rect.height);
+        if (shouldMaskGroup) {
+            targetViewportY = nextTargetY;
+            if (currentViewportY === null) {
+                currentViewportY = nextTargetY;
+            }
+
+            const halfCore = avgLineH * 1.5 * safeCount;
+            const fadePx = settings.paraFeather ? Math.round(avgLineH * 1.6) : 4;
+
+            for (const p of focusedParas) {
+                const rect = p.getBoundingClientRect();
+                if (rect.height <= 0) continue;
+
+                activeMaskedSet.add(p);
+                const localY = currentViewportY - rect.top;
                 let state = paraAnimStates.get(p);
 
                 if (!state) {
@@ -988,24 +1032,27 @@ function initExtension() {
                         outsideAlpha: currentOpacity,
                         targetCore: 1,
                         targetOutside: paraDim,
-                        localY: nextLocalY,
-                        targetLocalY: nextLocalY,
+                        halfCore,
+                        fadePx,
+                        frozenLocalY: localY,
                         isFocused: true,
                     };
                     paraAnimStates.set(p, state);
                     p.classList.add('adhd-yuki-mask-managed');
-                    renderMaskState(p, state, rect, lineH);
+                    renderMaskState(p, state, rect, localY);
                 } else {
                     state.isFocused = true;
                     state.targetCore = 1;
                     state.targetOutside = paraDim;
-                    state.targetLocalY = nextLocalY;
+                    state.halfCore = halfCore;
+                    state.fadePx = fadePx;
+                    state.frozenLocalY = localY;
                 }
             }
         }
 
         for (const [el, state] of paraAnimStates.entries()) {
-            if (activeLongSet.has(el)) continue;
+            if (activeMaskedSet.has(el)) continue;
             const baseTarget = focusedSet.has(el) ? 1 : (nearSet.has(el) ? paraNear : paraDim);
             state.isFocused = false;
             state.targetCore = baseTarget;
@@ -1014,6 +1061,9 @@ function initExtension() {
 
         if (paraAnimStates.size > 0) {
             ensureMaskAnimRunning();
+        } else {
+            currentViewportY = null;
+            targetViewportY = null;
         }
     }
 
