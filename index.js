@@ -29,14 +29,12 @@ const DEFAULT_SETTINGS = Object.freeze({
     focusEnabled: false,
     paraCount: 1, // 1..3
     paraPosition: 45, // % 视线位置
-    paraFeather: true, // 前后轻提亮柔光渐变
+    paraFeather: true, // 前后轻提亮
     paraLongLine: true, // 长段自动按行柔光
     paraAutoFollow: true,
     dimOpacity: 0.75, // 初始预设 75%
-    bottomPadEnabled: true,
 
-    scrollTopOnNewReply: true, // 新回复生成后跳回最新楼顶部
-    preventScrollOnDelete: true, // 删楼层时禁止跳到页面最上方
+    scrollTopOnGen: true, // 每次生成新回复后跳回最新楼顶部
 
     boldEnabled: false,
     boldRatio: 0.25,
@@ -71,11 +69,6 @@ function isValidIconUrl(url) {
 
 function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
-}
-
-function getCurrentChatKey() {
-    const ctx = SillyTavern.getContext();
-    return `${ctx.characterId ?? ''}|${ctx.groupId ?? ''}|${ctx.chatId ?? ''}`;
 }
 
 // 本地图片等比压缩（保留 PNG 透明底，控制设置文件体积）
@@ -130,18 +123,11 @@ function compressImageToDataUrl(file, maxSize = 160) {
 }
 
 // 共享聚光范围计算（1..3 段）
-function computeFocusedWindow(total, anchorIdx, count, alignEnd = false) {
+function computeFocusedWindow(total, anchorIdx, count) {
     if (total <= 0) return { start: 0, end: -1 };
     const safeCount = clamp(Math.round(Number(count) || 1), 1, 3);
     const maxIdx = total - 1;
     const safeAnchor = clamp(anchorIdx, 0, maxIdx);
-
-    if (alignEnd) {
-        return {
-            start: Math.max(0, safeAnchor - safeCount + 1),
-            end: safeAnchor,
-        };
-    }
 
     const before = Math.floor(safeCount / 2);
     let start = safeAnchor - before;
@@ -462,7 +448,7 @@ function buildControlsMarkup(scope) {
                     <span class="adhd-yuki-label">聚光段数</span>
                     <span class="adhd-yuki-value" data-role="para-count-val"></span>
                 </div>
-                <div class="adhd-yuki-segmented">
+                <div class="adhd-yuki-segmented" style="margin-bottom:0;">
                     <button type="button" class="adhd-yuki-seg-btn" data-role="para-count-btn" data-count="1">1 段</button>
                     <button type="button" class="adhd-yuki-seg-btn" data-role="para-count-btn" data-count="2">2 段</button>
                     <button type="button" class="adhd-yuki-seg-btn" data-role="para-count-btn" data-count="3">3 段</button>
@@ -512,39 +498,17 @@ function buildControlsMarkup(scope) {
                     <span class="adhd-yuki-switch-track"></span>
                 </label>
             </div>
-
-            <div class="adhd-yuki-toggle-row">
-                <span class="adhd-yuki-label">底部留白（打字自动收起）</span>
-                <label class="adhd-yuki-switch">
-                    <input type="checkbox" data-role="bottom-pad" />
-                    <span class="adhd-yuki-switch-track"></span>
-                </label>
-            </div>
-            <div class="adhd-yuki-hint">轻点任意段落或长段中的某一行，即可移到该处。</div>
+            <div class="adhd-yuki-hint">轻点任意段落或长段中的某一行，即可移到该处；接近底部时会自动平滑滑向最后一段。</div>
         </div>
 
         <div class="adhd-yuki-section">
-            <div class="adhd-yuki-section-head">
-                <span class="adhd-yuki-section-title">楼层防跳</span>
-            </div>
-
-            <div class="adhd-yuki-toggle-row">
-                <span class="adhd-yuki-label">新回复跳回楼顶</span>
-                <label class="adhd-yuki-switch" aria-label="新回复生成后跳回最新楼顶部">
-                    <input type="checkbox" data-role="scroll-top-reply" />
+            <div class="adhd-yuki-section-head is-solo">
+                <span class="adhd-yuki-section-title">新回复跳回最新楼顶部</span>
+                <label class="adhd-yuki-switch" aria-label="生成新回复后跳回最新楼顶部">
+                    <input type="checkbox" data-role="scroll-top-toggle" />
                     <span class="adhd-yuki-switch-track"></span>
                 </label>
             </div>
-
-            <div class="adhd-yuki-toggle-row">
-                <span class="adhd-yuki-label">删楼层禁止跳顶</span>
-                <label class="adhd-yuki-switch" aria-label="删除楼层时禁止跳到页面最上方">
-                    <input type="checkbox" data-role="prevent-del-jump" />
-                    <span class="adhd-yuki-switch-track"></span>
-                </label>
-            </div>
-
-            <div class="adhd-yuki-hint">生成完毕自动滚到最新楼顶部；删除楼层后尽量留在原位置。</div>
         </div>
 
         <div class="adhd-yuki-section">
@@ -647,7 +611,6 @@ function initExtension() {
     const settings = getSettings();
     applyFabAppearance(settings);
 
-    let isTyping = false;
     let isSuspended = false;
     let focusedParas = [];
     let nearParas = [];
@@ -656,22 +619,12 @@ function initExtension() {
     let manualTargetY = null;
     let rafId = null;
     let envRafId = null;
-    let blurTimer = null;
+    let scrollTopTimer = null;
 
     // 长段遮罩丝滑动画状态表
     const paraAnimStates = new Map();
     let maskAnimRafId = null;
     let maskAnimLastTime = 0;
-
-    // 楼层滚动守护状态
-    let lastChatKey = getCurrentChatKey();
-    let lastChatSwitchAt = 0;
-    let lastUserInteractAt = 0;
-    let lastStableScroll = null; // { scrollTop, anchorMesId, anchorOffset, scrollHeight }
-    let deleteGuard = null; // { scrollTop, anchorMesId, anchorOffset, until }
-    let deleteGuardTimers = [];
-    let newReplyTimers = [];
-    let lastGenTriggerAt = 0;
 
     const controlRoots = [];
 
@@ -760,174 +713,12 @@ function initExtension() {
     backdrop.addEventListener('click', closePanel);
     panel.querySelector('.adhd-yuki-close').addEventListener('click', closePanel);
 
+    // 4. 整段聚光核心逻辑
     function getChatEl() {
         return document.getElementById('chat');
     }
 
-    // ===== 4. 楼层防跳核心逻辑 =====
-    function clearTimerList(list) {
-        while (list.length) {
-            clearTimeout(list.pop());
-        }
-    }
-
-    function clearDeleteGuard() {
-        deleteGuard = null;
-        clearTimerList(deleteGuardTimers);
-    }
-
-    function clearNewReplyScroll() {
-        clearTimerList(newReplyTimers);
-    }
-
-    function captureStableScroll() {
-        const chatEl = getChatEl();
-        if (!chatEl || deleteGuard) return;
-        const chatRect = chatEl.getBoundingClientRect();
-        if (chatRect.height <= 0) return;
-
-        // 防止非用户主动触发的“瞬间归零”覆盖真实位置
-        if (
-            chatEl.scrollTop <= 4 &&
-            lastStableScroll &&
-            lastStableScroll.scrollTop > 120 &&
-            Date.now() - lastUserInteractAt > 600
-        ) {
-            return;
-        }
-
-        let anchorMesId = null;
-        let anchorOffset = 0;
-        const messages = chatEl.querySelectorAll('.mes');
-        for (const mes of messages) {
-            const rect = mes.getBoundingClientRect();
-            if (rect.height <= 0) continue;
-            if (rect.bottom > chatRect.top + 8) {
-                anchorMesId = mes.getAttribute('mesid');
-                anchorOffset = rect.top - chatRect.top;
-                break;
-            }
-        }
-
-        lastStableScroll = {
-            scrollTop: chatEl.scrollTop,
-            anchorMesId,
-            anchorOffset,
-            scrollHeight: chatEl.scrollHeight,
-        };
-    }
-
-    function enforceDeleteScrollPosition() {
-        if (!settings.preventScrollOnDelete || !deleteGuard) return;
-        if (Date.now() > deleteGuard.until) {
-            clearDeleteGuard();
-            return;
-        }
-        const chatEl = getChatEl();
-        if (!chatEl) return;
-        const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
-        if (maxScroll <= 0) return;
-
-        let desiredTop = deleteGuard.scrollTop;
-        if (deleteGuard.anchorMesId !== null) {
-            const anchorEl = chatEl.querySelector(`.mes[mesid="${deleteGuard.anchorMesId}"]`);
-            if (anchorEl) {
-                const chatRect = chatEl.getBoundingClientRect();
-                const anchorRect = anchorEl.getBoundingClientRect();
-                if (anchorRect.height > 0) {
-                    desiredTop = chatEl.scrollTop + (anchorRect.top - chatRect.top) - deleteGuard.anchorOffset;
-                }
-            }
-        }
-
-        desiredTop = clamp(desiredTop, 0, maxScroll);
-        if (Math.abs(chatEl.scrollTop - desiredTop) > 12) {
-            chatEl.scrollTop = desiredTop;
-        }
-    }
-
-    function activateDeleteGuard() {
-        if (!settings.preventScrollOnDelete) return;
-        if (Date.now() - lastChatSwitchAt < 900) return;
-        if (!lastStableScroll || lastStableScroll.scrollTop <= 20) return;
-
-        if (!deleteGuard) {
-            deleteGuard = {
-                scrollTop: lastStableScroll.scrollTop,
-                anchorMesId: lastStableScroll.anchorMesId,
-                anchorOffset: lastStableScroll.anchorOffset,
-                until: Date.now() + 1400,
-            };
-        } else {
-            deleteGuard.until = Date.now() + 1400;
-        }
-
-        clearTimerList(deleteGuardTimers);
-        requestAnimationFrame(enforceDeleteScrollPosition);
-        [40, 140, 320, 600, 1000].forEach((ms) => {
-            deleteGuardTimers.push(setTimeout(enforceDeleteScrollPosition, ms));
-        });
-    }
-
-    function scrollToLatestReplyTop(behavior = 'smooth') {
-        const chatEl = getChatEl();
-        if (!chatEl || isSuspended) return false;
-
-        const allMes = Array.from(chatEl.querySelectorAll('.mes')).filter((el) => {
-            return el.getBoundingClientRect().height > 0;
-        });
-        if (!allMes.length) return false;
-
-        let target = null;
-        for (let i = allMes.length - 1; i >= 0; i -= 1) {
-            if (allMes[i].getAttribute('is_user') !== 'true') {
-                target = allMes[i];
-                break;
-            }
-        }
-        if (!target) return false;
-
-        const chatRect = chatEl.getBoundingClientRect();
-        const mesRect = target.getBoundingClientRect();
-        const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
-        const top = clamp(chatEl.scrollTop + (mesRect.top - chatRect.top) - 10, 0, maxScroll);
-        chatEl.scrollTo({ top, behavior });
-        return true;
-    }
-
-    function scheduleScrollToLatestReply() {
-        if (!settings.scrollTopOnNewReply || isSuspended) return;
-        lastGenTriggerAt = Date.now();
-        clearNewReplyScroll();
-
-        newReplyTimers.push(setTimeout(() => {
-            if (!settings.scrollTopOnNewReply || isSuspended) return;
-            if (lastUserInteractAt > lastGenTriggerAt) return;
-            scrollToLatestReplyTop('smooth');
-        }, 90));
-
-        // 兜底：防止酒馆自身晚一步滚到底部覆盖掉上面的滚动
-        newReplyTimers.push(setTimeout(() => {
-            if (!settings.scrollTopOnNewReply || isSuspended) return;
-            if (lastUserInteractAt > lastGenTriggerAt) return;
-
-            const chatEl = getChatEl();
-            if (!chatEl) return;
-            const aiMes = Array.from(chatEl.querySelectorAll('.mes')).filter(
-                (el) => el.getAttribute('is_user') !== 'true' && el.getBoundingClientRect().height > 0,
-            );
-            const target = aiMes[aiMes.length - 1];
-            if (!target) return;
-
-            const chatRect = chatEl.getBoundingClientRect();
-            const mesRect = target.getBoundingClientRect();
-            if (Math.abs(mesRect.top - chatRect.top - 10) > 60) {
-                scrollToLatestReplyTop('smooth');
-            }
-        }, 320));
-    }
-
-    // ===== 5. 整段聚光核心逻辑 =====
+    // 无感交还给 CSS（避免退出 mask-managed 时再闪一次 transition）
     function releaseMaskManaged(el) {
         el.style.transition = 'none';
         el.classList.remove('adhd-yuki-mask-managed');
@@ -980,11 +771,27 @@ function initExtension() {
         return { dimOpacity, paraDim, paraNear };
     }
 
-    function getTargetViewportY(chatRect) {
+    // 关键：无留白时，在接近底部的最后约 42% 屏高内用 smoothstep 平滑滑向底部（92%）
+    function getEffectiveTargetY(chatEl, chatRect) {
         if (manualTargetY !== null && Date.now() < manualTapUntil) {
             return manualTargetY;
         }
-        const posRatio = clamp(Number(settings.paraPosition ?? DEFAULT_SETTINGS.paraPosition), 15, 85) / 100;
+
+        const baseRatio = clamp(Number(settings.paraPosition ?? DEFAULT_SETTINGS.paraPosition), 15, 85) / 100;
+        const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
+        let posRatio = baseRatio;
+
+        if (maxScroll > 0) {
+            const distToBottom = Math.max(0, maxScroll - chatEl.scrollTop);
+            const glideZone = Math.min(maxScroll, Math.max(120, chatRect.height * 0.42));
+            if (distToBottom < glideZone) {
+                const t = clamp(1 - distToBottom / glideZone, 0, 1);
+                const eased = t * t * (3 - 2 * t);
+                const bottomRatio = 0.92;
+                posRatio = baseRatio + (bottomRatio - baseRatio) * eased;
+            }
+        }
+
         return chatRect.top + chatRect.height * posRatio;
     }
 
@@ -1086,19 +893,7 @@ function initExtension() {
         if (chatRect.height <= 0) return;
 
         const { paraDim, paraNear } = getParaDimValues();
-        let targetY = overrideTargetY !== null ? overrideTargetY : getTargetViewportY(chatRect);
-
-        if (overrideTargetY === null && !settings.bottomPadEnabled) {
-            const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
-            if (maxScroll > 0 && maxScroll - chatEl.scrollTop <= 8) {
-                const lastP = focusedParas[focusedParas.length - 1];
-                if (lastP) {
-                    const lastRect = lastP.getBoundingClientRect();
-                    const lastLh = getParagraphLineHeight(lastP);
-                    targetY = Math.max(targetY, lastRect.bottom - lastLh * 1.5);
-                }
-            }
-        }
+        const targetY = overrideTargetY !== null ? overrideTargetY : getEffectiveTargetY(chatEl, chatRect);
 
         const focusedSet = new Set(focusedParas);
         const nearSet = new Set(nearParas);
@@ -1151,9 +946,9 @@ function initExtension() {
         }
     }
 
-    function setFocusedRange(paras, anchorIdx, alignEnd = false, overrideTargetY = null) {
+    function setFocusedRange(paras, anchorIdx, overrideTargetY = null) {
         if (!paras.length) return;
-        const { start, end } = computeFocusedWindow(paras.length, anchorIdx, settings.paraCount, alignEnd);
+        const { start, end } = computeFocusedWindow(paras.length, anchorIdx, settings.paraCount);
         const safeAnchor = clamp(anchorIdx, 0, paras.length - 1);
 
         const nextFocused = paras.slice(start, end + 1);
@@ -1198,26 +993,14 @@ function initExtension() {
         const chatRect = chatEl.getBoundingClientRect();
         if (chatRect.height <= 0) return;
 
-        const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
-        if (maxScroll > 0 && maxScroll - chatEl.scrollTop <= 10) {
-            for (let i = paras.length - 1; i >= 0; i -= 1) {
-                const r = paras[i].getBoundingClientRect();
-                if (r.bottom > chatRect.top) {
-                    setFocusedRange(paras, i, true);
-                    return;
-                }
-            }
-        }
-
-        const posRatio = clamp(Number(settings.paraPosition ?? DEFAULT_SETTINGS.paraPosition), 15, 85) / 100;
-        const targetY = chatRect.top + chatRect.height * posRatio;
+        const targetY = getEffectiveTargetY(chatEl, chatRect);
 
         if (!skipHysteresis && lastAnchorPara && document.body.contains(lastAnchorPara)) {
             const curIdx = paras.indexOf(lastAnchorPara);
             if (curIdx >= 0) {
                 const curRect = lastAnchorPara.getBoundingClientRect();
                 if (curRect.top <= targetY && curRect.bottom >= targetY) {
-                    setFocusedRange(paras, curIdx, false, targetY);
+                    setFocusedRange(paras, curIdx, targetY);
                     return;
                 }
             }
@@ -1247,21 +1030,8 @@ function initExtension() {
         }
 
         if (bestIdx >= 0) {
-            setFocusedRange(paras, bestIdx, false, targetY);
+            setFocusedRange(paras, bestIdx, targetY);
         }
-    }
-
-    function updateParagraphBottomPad() {
-        const chatEl = getChatEl();
-        if (!chatEl || isSuspended || !settings.focusEnabled || !settings.bottomPadEnabled) {
-            document.documentElement.style.setProperty('--adhd-yuki-bottom-pad', '0px');
-            return;
-        }
-        const rect = chatEl.getBoundingClientRect();
-        if (rect.height <= 0) return;
-        const posRatio = clamp(Number(settings.paraPosition ?? DEFAULT_SETTINGS.paraPosition), 15, 85) / 100;
-        const neededPad = Math.max(0, Math.round(rect.height * (1 - posRatio) + 24));
-        document.documentElement.style.setProperty('--adhd-yuki-bottom-pad', `${neededPad}px`);
     }
 
     function applyFocus() {
@@ -1272,20 +1042,16 @@ function initExtension() {
         root.style.setProperty('--adhd-yuki-para-near', String(paraNear));
 
         const paraActive = !isSuspended && Boolean(settings.focusEnabled);
-
-        document.body.classList.toggle('adhd-yuki-typing', isTyping);
-        document.body.classList.toggle('adhd-yuki-bottom-pad-on', paraActive && Boolean(settings.bottomPadEnabled));
         document.body.classList.toggle('adhd-yuki-para-focus', paraActive);
 
         if (paraActive) {
-            updateParagraphBottomPad();
             if (!lastAnchorPara || !document.body.contains(lastAnchorPara)) {
                 pickParagraphsNearTarget(true);
             } else {
                 const paras = getAllChatParagraphs();
                 const anchorIdx = paras.indexOf(lastAnchorPara);
                 if (anchorIdx >= 0) {
-                    setFocusedRange(paras, anchorIdx, false);
+                    setFocusedRange(paras, anchorIdx);
                 } else {
                     pickParagraphsNearTarget(true);
                 }
@@ -1293,8 +1059,47 @@ function initExtension() {
         } else {
             clearFocusedParagraphs();
             lastAnchorPara = null;
-            root.style.setProperty('--adhd-yuki-bottom-pad', '0px');
         }
+    }
+
+    // 每次生成新回复后，平滑跳回最新楼顶部
+    function scheduleScrollToLatestReplyTop() {
+        if (!settings.scrollTopOnGen) return;
+        if (scrollTopTimer) clearTimeout(scrollTopTimer);
+
+        scrollTopTimer = setTimeout(() => {
+            scrollTopTimer = null;
+            if (!settings.scrollTopOnGen || isSuspended) return;
+
+            const chatEl = getChatEl();
+            if (!chatEl) return;
+
+            const messages = chatEl.querySelectorAll('.mes');
+            if (!messages.length) return;
+            const latestMes = messages[messages.length - 1];
+            if (latestMes.getAttribute('is_user') === 'true') return;
+
+            const chatRect = chatEl.getBoundingClientRect();
+            const mesRect = latestMes.getBoundingClientRect();
+            const targetScrollTop = Math.max(0, chatEl.scrollTop + (mesRect.top - chatRect.top) - 8);
+
+            // 若开启聚光，先将焦点落到最新楼的第一段，避免滚动过程中闪到楼底
+            if (settings.focusEnabled) {
+                const paras = getAllChatParagraphs();
+                const firstPara = latestMes.querySelector('.mes_text p');
+                const firstIdx = firstPara ? paras.indexOf(firstPara) : -1;
+                if (firstIdx >= 0) {
+                    manualTapUntil = Date.now() + 900;
+                    manualTargetY = chatRect.top + 48;
+                    setFocusedRange(paras, firstIdx, manualTargetY);
+                }
+            }
+
+            chatEl.scrollTo({
+                top: targetScrollTop,
+                behavior: 'smooth',
+            });
+        }, 140);
     }
 
     function syncFabVisibility() {
@@ -1327,11 +1132,6 @@ function initExtension() {
         if (rafId !== null) return;
         rafId = requestAnimationFrame(() => {
             rafId = null;
-            if (deleteGuard) {
-                enforceDeleteScrollPosition();
-            } else {
-                captureStableScroll();
-            }
             if (isSuspended || !settings.focusEnabled) return;
             if (settings.paraAutoFollow) {
                 if (Date.now() >= manualTapUntil) {
@@ -1351,17 +1151,7 @@ function initExtension() {
         if (!chatEl || chatEl.dataset.adhdYukiBound === '1') return;
         chatEl.dataset.adhdYukiBound = '1';
 
-        const onUserInteract = () => {
-            lastUserInteractAt = Date.now();
-            clearDeleteGuard();
-            clearNewReplyScroll();
-        };
-
-        chatEl.addEventListener('touchstart', onUserInteract, { passive: true });
-        chatEl.addEventListener('wheel', onUserInteract, { passive: true });
-        chatEl.addEventListener('pointerdown', onUserInteract, { passive: true });
         chatEl.addEventListener('scroll', scheduleScrollUpdate, { passive: true });
-
         chatEl.addEventListener('click', (e) => {
             if (isSuspended || !settings.focusEnabled) return;
             if (e.target.closest('a, button, input, textarea, select')) return;
@@ -1372,7 +1162,7 @@ function initExtension() {
             if (idx < 0) return;
             manualTapUntil = Date.now() + 450;
             manualTargetY = e.clientY;
-            setFocusedRange(paras, idx, false, e.clientY);
+            setFocusedRange(paras, idx, e.clientY);
         });
     }
 
@@ -1391,62 +1181,12 @@ function initExtension() {
 
         const chatEl = getChatEl();
         if (chatEl) {
-            const chatObserver = new MutationObserver((mutations) => {
-                // 非切聊天时的楼层删除检测：激活防跳顶保护
-                if (settings.preventScrollOnDelete && Date.now() - lastChatSwitchAt >= 900) {
-                    const removedMes = mutations.some((m) =>
-                        Array.from(m.removedNodes).some(
-                            (n) => n.nodeType === 1 && n.classList && n.classList.contains('mes'),
-                        ),
-                    );
-                    if (removedMes) {
-                        activateDeleteGuard();
-                    }
-                }
-                scheduleEnvironmentCheck();
-            });
+            const chatObserver = new MutationObserver(scheduleEnvironmentCheck);
             chatObserver.observe(chatEl, { childList: true });
         }
     }
 
-    // 捕获点击删除楼层确认按钮的时机
-    document.addEventListener('click', (e) => {
-        if (!settings.preventScrollOnDelete) return;
-        const target = e.target;
-        if (!(target instanceof Element)) return;
-        const isDeleteTrigger = target.closest(
-            '.mes_edit_delete, #dialogue_del_mes_ok, .popup-button-ok[data-result="1"], button.mes_edit_delete',
-        );
-        if (isDeleteTrigger) {
-            activateDeleteGuard();
-        }
-    }, true);
-
-    document.addEventListener('focusin', (e) => {
-        if (e.target && e.target.id === 'send_textarea') {
-            if (blurTimer) {
-                clearTimeout(blurTimer);
-                blurTimer = null;
-            }
-            isTyping = true;
-            document.body.classList.add('adhd-yuki-typing');
-            requestAnimationFrame(applyFocus);
-        }
-    });
-
-    document.addEventListener('focusout', (e) => {
-        if (e.target && e.target.id === 'send_textarea') {
-            if (blurTimer) clearTimeout(blurTimer);
-            blurTimer = setTimeout(() => {
-                blurTimer = null;
-                isTyping = false;
-                document.body.classList.remove('adhd-yuki-typing');
-                applyFocus();
-            }, 180);
-        }
-    });
-
-    // ===== 6. 双向同步所有 UI（悬浮面板 & 扩展管理页） =====
+    // 5. 双向同步所有 UI（悬浮面板 & 扩展管理页）
     function setStatusAll(text, isError = false) {
         controlRoots.forEach((root) => {
             const el = root.querySelector('[data-role="status"]');
@@ -1476,7 +1216,7 @@ function initExtension() {
 
         const t = clamp((paraPos - 15) / (85 - 15), 0, 1);
         const anchorIdx = Math.round(t * (fakeParas.length - 1));
-        const { start, end } = computeFocusedWindow(fakeParas.length, anchorIdx, paraCount, false);
+        const { start, end } = computeFocusedWindow(fakeParas.length, anchorIdx, paraCount);
 
         fakeParas.forEach((el, i) => {
             const isFocused = i >= start && i <= end;
@@ -1523,14 +1263,8 @@ function initExtension() {
             const paraFollow = root.querySelector('[data-role="para-follow"]');
             if (paraFollow) paraFollow.checked = Boolean(settings.paraAutoFollow);
 
-            const bottomPad = root.querySelector('[data-role="bottom-pad"]');
-            if (bottomPad) bottomPad.checked = Boolean(settings.bottomPadEnabled);
-
-            const scrollTopReply = root.querySelector('[data-role="scroll-top-reply"]');
-            if (scrollTopReply) scrollTopReply.checked = Boolean(settings.scrollTopOnNewReply);
-
-            const preventDelJump = root.querySelector('[data-role="prevent-del-jump"]');
-            if (preventDelJump) preventDelJump.checked = Boolean(settings.preventScrollOnDelete);
+            const scrollTopToggle = root.querySelector('[data-role="scroll-top-toggle"]');
+            if (scrollTopToggle) scrollTopToggle.checked = Boolean(settings.scrollTopOnGen);
 
             const boldToggle = root.querySelector('[data-role="bold-toggle"]');
             const boldRatioInput = root.querySelector('[data-role="bold-ratio"]');
@@ -1602,7 +1336,7 @@ function initExtension() {
                     const paras = getAllChatParagraphs();
                     const anchorIdx = lastAnchorPara ? paras.indexOf(lastAnchorPara) : -1;
                     if (anchorIdx >= 0) {
-                        setFocusedRange(paras, anchorIdx, false);
+                        setFocusedRange(paras, anchorIdx);
                     } else {
                         pickParagraphsNearTarget(true);
                     }
@@ -1698,23 +1432,9 @@ function initExtension() {
             saveSettings();
         });
 
-        q('bottom-pad')?.addEventListener('change', (e) => {
-            settings.bottomPadEnabled = e.target.checked;
-            syncAllUI();
-            applyFocus();
-            saveSettings();
-        });
-
-        // 楼层防跳
-        q('scroll-top-reply')?.addEventListener('change', (e) => {
-            settings.scrollTopOnNewReply = e.target.checked;
-            syncAllUI();
-            saveSettings();
-        });
-
-        q('prevent-del-jump')?.addEventListener('change', (e) => {
-            settings.preventScrollOnDelete = e.target.checked;
-            if (!settings.preventScrollOnDelete) clearDeleteGuard();
+        // 新回复跳回最新楼顶部
+        q('scroll-top-toggle')?.addEventListener('change', (e) => {
+            settings.scrollTopOnGen = e.target.checked;
             syncAllUI();
             saveSettings();
         });
@@ -1856,7 +1576,7 @@ function initExtension() {
         });
     }
 
-    // ===== 7. 绑定面板、扩展页、聊天与监听 =====
+    // 6. 绑定面板、扩展页、聊天与监听
     bindControlRoot(panel);
     mountExtensionDrawer();
     bindChatScrollListener();
@@ -1865,9 +1585,8 @@ function initExtension() {
     refreshAllIcons(settings.iconUrl || DEFAULT_ICON_URL);
     positionFab(fab, settings);
     syncEnvironmentState();
-    captureStableScroll();
 
-    // ===== 8. 悬浮图标拖动与贴边 =====
+    // 7. 悬浮图标拖动与贴边
     let pointerId = null;
     let startX = 0;
     let startY = 0;
@@ -1935,7 +1654,7 @@ function initExtension() {
     fab.addEventListener('pointerup', endDrag);
     fab.addEventListener('pointercancel', endDrag);
 
-    // ===== 9. 视口变化与酒馆事件同步 =====
+    // 8. 视口变化与酒馆事件同步
     function handleViewportChange() {
         positionFab(fab, settings);
         scheduleEnvironmentCheck();
@@ -1967,41 +1686,27 @@ function initExtension() {
     };
 
     eventSource.on(event_types.CHAT_CHANGED, () => {
-        const nextKey = getCurrentChatKey();
-        if (nextKey !== lastChatKey) {
-            // 真正切换了角色/聊天：重置所有状态并放行滚动
-            lastChatKey = nextKey;
-            lastChatSwitchAt = Date.now();
-            lastStableScroll = null;
-            clearDeleteGuard();
-            clearNewReplyScroll();
-            lastAnchorPara = null;
-            manualTargetY = null;
-            clearFocusedParagraphs();
+        if (scrollTopTimer) {
+            clearTimeout(scrollTopTimer);
+            scrollTopTimer = null;
         }
+        lastAnchorPara = null;
+        manualTargetY = null;
+        clearFocusedParagraphs();
         bindChatScrollListener();
         scheduleEnvironmentCheck();
     });
-
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, refreshAfterMessage);
     eventSource.on(event_types.USER_MESSAGE_RENDERED, refreshAfterMessage);
     eventSource.on(event_types.MESSAGE_EDITED, refreshAfterMessage);
     eventSource.on(event_types.MESSAGE_SWIPED, refreshAfterMessage);
-
-    if (event_types.MESSAGE_DELETED) {
-        eventSource.on(event_types.MESSAGE_DELETED, () => {
-            activateDeleteGuard();
-            scheduleEnvironmentCheck();
-        });
-    }
-
     eventSource.on(event_types.GENERATION_ENDED, () => {
         requestAnimationFrame(() => {
             if (settings.boldEnabled && !isSuspended) {
                 applyBoldAll(settings, isSuspended, false);
             }
             scheduleEnvironmentCheck();
-            scheduleScrollToLatestReply();
+            scheduleScrollToLatestReplyTop();
         });
     });
 }

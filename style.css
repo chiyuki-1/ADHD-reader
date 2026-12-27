@@ -12,7 +12,6 @@
 
     --adhd-yuki-para-dim: 0.25;
     --adhd-yuki-para-near: 0.4;
-    --adhd-yuki-bottom-pad: 0px;
     --adhd-yuki-fab-opacity: 0.85;
     --adhd-yuki-fab-size: 40px;
 }
@@ -36,11 +35,6 @@ body.adhd-yuki-spacing-on #chat .mes_text p:last-child {
 /* ===== 中文随机加粗（仅在聊天页且开启时生效） ===== */
 body.adhd-yuki-bold-on #chat .mes_text .adhd-yuki-bold {
     font-weight: 700 !important;
-}
-
-/* ===== 底部透明留白（打字自动收起） ===== */
-body.adhd-yuki-bottom-pad-on:not(.adhd-yuki-typing) #chat {
-    padding-bottom: var(--adhd-yuki-bottom-pad) !important;
 }
 
 /* ===== 整段聚光模式（保留原段落样式 + 克制半亮 + 0.72s 缓动） ===== */
@@ -259,6 +253,10 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     margin-bottom: 12px;
 }
 
+.adhd-yuki-section-head.is-solo {
+    margin-bottom: 0;
+}
+
 .adhd-yuki-section-title {
     font-size: 12px;
     font-weight: 700;
@@ -266,7 +264,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     color: var(--adhd-mauve);
 }
 
-/* 分段切换（1 / 2 / 3 段） */
+/* 分段切换 */
 .adhd-yuki-segmented {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -508,10 +506,6 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     justify-content: space-between;
     min-height: 28px;
     margin-top: 8px;
-}
-
-.adhd-yuki-toggle-row:first-child {
-    margin-top: 0;
 }
 
 /* 提示文字 */
