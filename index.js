@@ -1,6 +1,18 @@
 const MODULE_NAME = 'adhd_reader_yuki';
-const DEFAULT_ICON_URL = 'https://pub-48dc71658f41402c99bcd8033a8a0b60.r2.dev/a51809f2clccf6be3ed8afdbc8009f8a.png';
+const DEFAULT_ICON_URL = 'https://pub-48dc71658f41402c99bcd8033a8a0b60.r2.dev/%E6%9C%AA%E6%A0%87%E9%A2%98-1.png';
 const EDGE_MARGIN = 8;
+
+const THEMES = [
+    { id: 'mono-light', name: '极简白', bg: '#ffffff', accent: '#2e2e2e' },
+    { id: 'choco-vanilla', name: '可可香草', bg: '#2c0f0b', accent: '#691714' },
+    { id: 'ice-slate', name: '冰蓝石板', bg: '#1f2634', accent: '#b2d5e5' },
+    { id: 'gray-pink', name: '格雷粉灰', bg: '#333333', accent: '#fc7ea8' },
+    { id: 'graphite-dark', name: '曜石灰', bg: '#1e1e21', accent: '#d4d4dc' },
+];
+
+const NIGHT_THEMES = THEMES.filter((t) => t.id !== 'mono-light');
+const VALID_THEME_IDS = new Set(THEMES.map((t) => t.id));
+const VALID_NIGHT_THEME_IDS = new Set(NIGHT_THEMES.map((t) => t.id));
 
 const HAN_CHAR_RE = /[\u4e00-\u9fff]/;
 const BOLD_SKIP_TAGS = new Set([
@@ -8,7 +20,6 @@ const BOLD_SKIP_TAGS = new Set([
     'SELECT', 'BUTTON', 'STRONG', 'B', 'A', 'SVG', 'MATH',
 ]);
 
-// 手机预览框里的模拟段落行宽（包含一个长段示例）
 const PREVIEW_PARAS = [
     ['100%', '74%'],
     ['86%'],
@@ -19,6 +30,10 @@ const PREVIEW_PARAS = [
 ];
 
 const DEFAULT_SETTINGS = Object.freeze({
+    theme: 'mono-light',
+    autoNightMode: true,
+    nightTheme: 'graphite-dark',
+
     fabEnabled: true,
     fabSize: 40,
     iconUrl: DEFAULT_ICON_URL,
@@ -27,14 +42,14 @@ const DEFAULT_SETTINGS = Object.freeze({
     fabYRatio: 0.65,
 
     focusEnabled: false,
-    paraCount: 1, // 1..3
-    paraPosition: 45, // % 视线位置
-    paraFeather: true, // 前后轻提亮
-    paraLongLine: true, // 长段自动按行柔光
+    paraCount: 1,
+    paraPosition: 45,
+    paraFeather: true,
+    paraLongLine: true,
     paraAutoFollow: true,
-    dimOpacity: 0.75, // 初始预设 75%
+    dimOpacity: 0.75,
 
-    scrollTopOnGen: true, // 每次生成新回复后跳回最新楼顶部
+    scrollTopOnGen: true,
 
     boldEnabled: false,
     boldRatio: 0.25,
@@ -50,17 +65,47 @@ function getSettings() {
     if (!extensionSettings[MODULE_NAME]) {
         extensionSettings[MODULE_NAME] = { ...DEFAULT_SETTINGS };
     }
+    const target = extensionSettings[MODULE_NAME];
     for (const key of Object.keys(DEFAULT_SETTINGS)) {
-        if (!Object.hasOwn(extensionSettings[MODULE_NAME], key)) {
-            extensionSettings[MODULE_NAME][key] = DEFAULT_SETTINGS[key];
+        if (!Object.hasOwn(target, key)) {
+            target[key] = DEFAULT_SETTINGS[key];
         }
     }
-    return extensionSettings[MODULE_NAME];
+    if (!VALID_THEME_IDS.has(target.theme)) {
+        target.theme = DEFAULT_SETTINGS.theme;
+    }
+    if (!VALID_NIGHT_THEME_IDS.has(target.nightTheme)) {
+        target.nightTheme = DEFAULT_SETTINGS.nightTheme;
+    }
+    return target;
 }
 
 function saveSettings() {
     const { saveSettingsDebounced } = SillyTavern.getContext();
     saveSettingsDebounced();
+}
+
+function getSystemDarkQuery() {
+    return window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+}
+
+function isSystemDark() {
+    const mq = getSystemDarkQuery();
+    return Boolean(mq && mq.matches);
+}
+
+function getActiveThemeInfo(settings) {
+    const useNight = Boolean(settings.autoNightMode) && isSystemDark();
+    const id = useNight ? settings.nightTheme : settings.theme;
+    const safeId = VALID_THEME_IDS.has(id) ? id : DEFAULT_SETTINGS.theme;
+    const meta = THEMES.find((t) => t.id === safeId) || THEMES[0];
+    return { id: safeId, name: meta.name, useNight };
+}
+
+function applyTheme(settings) {
+    const active = getActiveThemeInfo(settings);
+    document.documentElement.dataset.adhdTheme = active.id;
+    return active;
 }
 
 function isValidIconUrl(url) {
@@ -71,7 +116,6 @@ function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
 }
 
-// 本地图片等比压缩（保留 PNG 透明底，控制设置文件体积）
 function compressImageToDataUrl(file, maxSize = 160) {
     return new Promise((resolve, reject) => {
         if (!file || !file.type.startsWith('image/')) {
@@ -122,7 +166,6 @@ function compressImageToDataUrl(file, maxSize = 160) {
     });
 }
 
-// 共享聚光范围计算（1..3 段）
 function computeFocusedWindow(total, anchorIdx, count) {
     if (total <= 0) return { start: 0, end: -1 };
     const safeCount = clamp(Math.round(Number(count) || 1), 1, 3);
@@ -164,7 +207,7 @@ function alphaAt(y, fadeStart, coreStart, coreEnd, fadeEnd, coreAlpha, outsideAl
 
 function buildLineMaskGradient(height, localY, lineH, coreAlpha, outsideAlpha, feathered) {
     const fadePx = feathered ? Math.round(lineH * 1.5) : 4;
-    const halfCore = lineH * 1.5; // 核心亮区约 3 行
+    const halfCore = lineH * 1.5;
     const coreStart = localY - halfCore;
     const coreEnd = localY + halfCore;
     const fadeStart = coreStart - fadePx;
@@ -291,7 +334,6 @@ function isWelcomeScreen() {
     return false;
 }
 
-// ===== 中文随机加粗处理 =====
 function unwrapBoldInElement(rootEl) {
     const spans = rootEl.querySelectorAll('span.adhd-yuki-bold');
     if (!spans.length) return false;
@@ -423,7 +465,18 @@ function buildPhoneParasMarkup() {
     }).join('');
 }
 
-// ===== 共享表单 HTML 构建（悬浮面板 & 扩展页复用） =====
+function buildThemeButtonsMarkup(list, role, extraClass = '') {
+    return list.map((t) => `
+        <button type="button" class="adhd-yuki-theme-btn ${extraClass}" data-role="${role}" data-theme-id="${t.id}">
+            <span class="adhd-yuki-swatch">
+                <span style="background:${t.bg};"></span>
+                <span style="background:${t.accent};"></span>
+            </span>
+            <span>${t.name}</span>
+        </button>
+    `).join('');
+}
+
 function buildControlsMarkup(scope) {
     return `
         <div class="adhd-yuki-section">
@@ -559,6 +612,34 @@ function buildControlsMarkup(scope) {
             <button type="button" class="adhd-yuki-btn is-full" data-role="reset-spacing">恢复默认间距</button>
         </div>
 
+        <div class="adhd-yuki-section">
+            <div class="adhd-yuki-section-head">
+                <span class="adhd-yuki-section-title">界面配色</span>
+                <span class="adhd-yuki-section-note" data-role="active-theme-note"></span>
+            </div>
+
+            <div class="adhd-yuki-theme-grid">
+                ${buildThemeButtonsMarkup(THEMES, 'theme-btn')}
+            </div>
+
+            <div class="adhd-yuki-toggle-row">
+                <span class="adhd-yuki-label">跟随系统夜间模式</span>
+                <label class="adhd-yuki-switch">
+                    <input type="checkbox" data-role="auto-night-toggle" />
+                    <span class="adhd-yuki-switch-track"></span>
+                </label>
+            </div>
+
+            <div class="adhd-yuki-night-wrap" data-role="night-theme-wrap">
+                <div class="adhd-yuki-control-meta">
+                    <span class="adhd-yuki-label">夜间配色</span>
+                </div>
+                <div class="adhd-yuki-theme-grid is-last">
+                    ${buildThemeButtonsMarkup(NIGHT_THEMES, 'night-theme-btn')}
+                </div>
+            </div>
+        </div>
+
         <div class="adhd-yuki-section adhd-yuki-section-last">
             <div class="adhd-yuki-section-head">
                 <span class="adhd-yuki-section-title">悬浮图标</span>
@@ -609,6 +690,7 @@ function initExtension() {
     if (document.getElementById('adhd-yuki-fab')) return;
 
     const settings = getSettings();
+    applyTheme(settings);
     applyFabAppearance(settings);
 
     let isSuspended = false;
@@ -621,14 +703,12 @@ function initExtension() {
     let envRafId = null;
     let scrollTopTimer = null;
 
-    // 长段遮罩丝滑动画状态表
     const paraAnimStates = new Map();
     let maskAnimRafId = null;
     let maskAnimLastTime = 0;
 
     const controlRoots = [];
 
-    // 1. 纯 PNG 悬浮图标
     const fab = document.createElement('button');
     fab.id = 'adhd-yuki-fab';
     fab.type = 'button';
@@ -646,7 +726,6 @@ function initExtension() {
 
     fab.append(fabImg, fabFallback);
 
-    // 2. 遮罩与底部快捷设置面板
     const backdrop = document.createElement('div');
     backdrop.id = 'adhd-yuki-backdrop';
 
@@ -665,7 +744,6 @@ function initExtension() {
     document.body.append(fab, backdrop, panel);
     controlRoots.push(panel);
 
-    // 3. 在酒馆“扩展”页挂载独立设置条目
     function mountExtensionDrawer() {
         if (document.getElementById('adhd-yuki-ext-settings')) return;
         const container = document.getElementById('extensions_settings') || document.getElementById('extensions_settings2');
@@ -713,12 +791,10 @@ function initExtension() {
     backdrop.addEventListener('click', closePanel);
     panel.querySelector('.adhd-yuki-close').addEventListener('click', closePanel);
 
-    // 4. 整段聚光核心逻辑
     function getChatEl() {
         return document.getElementById('chat');
     }
 
-    // 无感交还给 CSS（避免退出 mask-managed 时再闪一次 transition）
     function releaseMaskManaged(el) {
         el.style.transition = 'none';
         el.classList.remove('adhd-yuki-mask-managed');
@@ -771,7 +847,6 @@ function initExtension() {
         return { dimOpacity, paraDim, paraNear };
     }
 
-    // 关键：无留白时，在接近底部的最后约 42% 屏高内用 smoothstep 平滑滑向底部（92%）
     function getEffectiveTargetY(chatEl, chatRect) {
         if (manualTargetY !== null && Date.now() < manualTapUntil) {
             return manualTargetY;
@@ -1062,7 +1137,6 @@ function initExtension() {
         }
     }
 
-    // 每次生成新回复后，平滑跳回最新楼顶部
     function scheduleScrollToLatestReplyTop() {
         if (!settings.scrollTopOnGen) return;
         if (scrollTopTimer) clearTimeout(scrollTopTimer);
@@ -1083,7 +1157,6 @@ function initExtension() {
             const mesRect = latestMes.getBoundingClientRect();
             const targetScrollTop = Math.max(0, chatEl.scrollTop + (mesRect.top - chatRect.top) - 8);
 
-            // 若开启聚光，先将焦点落到最新楼的第一段，避免滚动过程中闪到楼底
             if (settings.focusEnabled) {
                 const paras = getAllChatParagraphs();
                 const firstPara = latestMes.querySelector('.mes_text p');
@@ -1186,7 +1259,6 @@ function initExtension() {
         }
     }
 
-    // 5. 双向同步所有 UI（悬浮面板 & 扩展管理页）
     function setStatusAll(text, isError = false) {
         controlRoots.forEach((root) => {
             const el = root.querySelector('[data-role="status"]');
@@ -1227,6 +1299,7 @@ function initExtension() {
     }
 
     function syncAllUI() {
+        const activeTheme = applyTheme(settings);
         const fabSize = getFabSize(settings);
         const fabOpacity = clamp(Number(settings.fabOpacity ?? DEFAULT_SETTINGS.fabOpacity), 0.15, 1);
         const paraCount = clamp(Math.round(Number(settings.paraCount) || 1), 1, 3);
@@ -1284,6 +1357,23 @@ function initExtension() {
             if (pgInput) pgInput.value = String(settings.paraGap);
             if (pgVal) pgVal.textContent = `${Number(settings.paraGap).toFixed(1)}em`;
 
+            const activeNote = root.querySelector('[data-role="active-theme-note"]');
+            if (activeNote) {
+                activeNote.textContent = activeTheme.useNight
+                    ? `夜间 · ${activeTheme.name}`
+                    : activeTheme.name;
+            }
+            root.querySelectorAll('[data-role="theme-btn"]').forEach((btn) => {
+                btn.classList.toggle('is-active', btn.dataset.themeId === settings.theme);
+            });
+            const autoNightToggle = root.querySelector('[data-role="auto-night-toggle"]');
+            if (autoNightToggle) autoNightToggle.checked = Boolean(settings.autoNightMode);
+            const nightWrap = root.querySelector('[data-role="night-theme-wrap"]');
+            if (nightWrap) nightWrap.classList.toggle('adhd-yuki-hidden', !settings.autoNightMode);
+            root.querySelectorAll('[data-role="night-theme-btn"]').forEach((btn) => {
+                btn.classList.toggle('is-active', btn.dataset.themeId === settings.nightTheme);
+            });
+
             const fabToggle = root.querySelector('[data-role="fab-toggle"]');
             if (fabToggle) fabToggle.checked = Boolean(settings.fabEnabled);
 
@@ -1311,7 +1401,6 @@ function initExtension() {
 
         const q = (role) => root.querySelector(`[data-role="${role}"]`);
 
-        // 整段聚光
         q('focus-toggle')?.addEventListener('change', (e) => {
             settings.focusEnabled = e.target.checked;
             syncAllUI();
@@ -1346,7 +1435,6 @@ function initExtension() {
             });
         });
 
-        // 手机页面预览框：上下拖动或轻点调整聚光位置
         const phoneScreen = q('phone-screen');
         if (phoneScreen) {
             let dragPid = null;
@@ -1376,7 +1464,6 @@ function initExtension() {
                 try {
                     phoneScreen.setPointerCapture(dragPid);
                 } catch {
-                    // 忽略
                 }
                 updatePosFromEvent(e);
             });
@@ -1391,7 +1478,6 @@ function initExtension() {
                 try {
                     phoneScreen.releasePointerCapture(dragPid);
                 } catch {
-                    // 忽略
                 }
                 dragPid = null;
             };
@@ -1432,14 +1518,12 @@ function initExtension() {
             saveSettings();
         });
 
-        // 新回复跳回最新楼顶部
         q('scroll-top-toggle')?.addEventListener('change', (e) => {
             settings.scrollTopOnGen = e.target.checked;
             syncAllUI();
             saveSettings();
         });
 
-        // 中文随机加粗
         q('bold-toggle')?.addEventListener('change', (e) => {
             settings.boldEnabled = e.target.checked;
             syncAllUI();
@@ -1463,7 +1547,6 @@ function initExtension() {
             saveSettings();
         });
 
-        // 排版间距
         q('spacing-toggle')?.addEventListener('change', (e) => {
             settings.spacingEnabled = e.target.checked;
             syncAllUI();
@@ -1495,7 +1578,32 @@ function initExtension() {
             saveSettings();
         });
 
-        // 悬浮图标
+        root.querySelectorAll('[data-role="theme-btn"]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.themeId;
+                if (!VALID_THEME_IDS.has(id)) return;
+                settings.theme = id;
+                syncAllUI();
+                saveSettings();
+            });
+        });
+
+        q('auto-night-toggle')?.addEventListener('change', (e) => {
+            settings.autoNightMode = e.target.checked;
+            syncAllUI();
+            saveSettings();
+        });
+
+        root.querySelectorAll('[data-role="night-theme-btn"]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.themeId;
+                if (!VALID_NIGHT_THEME_IDS.has(id)) return;
+                settings.nightTheme = id;
+                syncAllUI();
+                saveSettings();
+            });
+        });
+
         q('fab-toggle')?.addEventListener('change', (e) => {
             settings.fabEnabled = e.target.checked;
             syncAllUI();
@@ -1518,7 +1626,6 @@ function initExtension() {
             saveSettings();
         });
 
-        // 本地上传图标
         const iconFile = q('icon-file');
         const uploadBtn = q('upload-icon');
         uploadBtn?.addEventListener('click', () => {
@@ -1576,7 +1683,6 @@ function initExtension() {
         });
     }
 
-    // 6. 绑定面板、扩展页、聊天与监听
     bindControlRoot(panel);
     mountExtensionDrawer();
     bindChatScrollListener();
@@ -1586,7 +1692,18 @@ function initExtension() {
     positionFab(fab, settings);
     syncEnvironmentState();
 
-    // 7. 悬浮图标拖动与贴边
+    const darkMq = getSystemDarkQuery();
+    if (darkMq) {
+        const handleSchemeChange = () => {
+            syncAllUI();
+        };
+        if (typeof darkMq.addEventListener === 'function') {
+            darkMq.addEventListener('change', handleSchemeChange);
+        } else if (typeof darkMq.addListener === 'function') {
+            darkMq.addListener(handleSchemeChange);
+        }
+    }
+
     let pointerId = null;
     let startX = 0;
     let startY = 0;
@@ -1607,7 +1724,6 @@ function initExtension() {
         try {
             fab.setPointerCapture(pointerId);
         } catch {
-            // 忽略
         }
     });
 
@@ -1633,7 +1749,6 @@ function initExtension() {
         try {
             fab.releasePointerCapture(pointerId);
         } catch {
-            // 忽略
         }
         pointerId = null;
 
@@ -1654,7 +1769,6 @@ function initExtension() {
     fab.addEventListener('pointerup', endDrag);
     fab.addEventListener('pointercancel', endDrag);
 
-    // 8. 视口变化与酒馆事件同步
     function handleViewportChange() {
         positionFab(fab, settings);
         scheduleEnvironmentCheck();

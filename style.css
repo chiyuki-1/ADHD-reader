@@ -1,22 +1,101 @@
-:root {
-    --adhd-cocoa: #2d2322;
-    --adhd-blush: #bdb3b1;
-    --adhd-mauve: #9e7b81;
-    --adhd-line: rgba(189, 179, 177, 0.22);
-    --adhd-line-strong: rgba(189, 179, 177, 0.45);
-    --adhd-surface: rgba(45, 35, 34, 0.96);
-    --adhd-surface-sub: rgba(189, 179, 177, 0.06);
+:root,
+:root[data-adhd-theme="mono-light"] {
+    --adhd-surface: rgba(255, 255, 255, 0.97);
+    --adhd-surface-sub: rgba(46, 46, 46, 0.05);
+    --adhd-bg-solid: #f7f8f8;
+    --adhd-text: #2e2e2e;
+    --adhd-text-muted: rgba(46, 46, 46, 0.62);
+    --adhd-title: #2e2e2e;
+    --adhd-accent: #2e2e2e;
+    --adhd-accent-text: #ffffff;
+    --adhd-line: rgba(46, 46, 46, 0.14);
+    --adhd-line-strong: rgba(46, 46, 46, 0.34);
+    --adhd-backdrop: rgba(24, 24, 26, 0.32);
+    --adhd-switch-off-bg: #eef0f0;
+    --adhd-switch-off-thumb: #3a3a3a;
+    --adhd-switch-off-text: #5a5a5a;
+    --adhd-error: #a62b2b;
 
     --adhd-yuki-line-height: 1.85;
     --adhd-yuki-para-gap: 1em;
-
     --adhd-yuki-para-dim: 0.25;
     --adhd-yuki-para-near: 0.4;
     --adhd-yuki-fab-opacity: 0.85;
     --adhd-yuki-fab-size: 40px;
 }
 
-/* ===== 聊天排版间距（仅在聊天页且开启时生效） ===== */
+:root[data-adhd-theme="choco-vanilla"] {
+    --adhd-surface: rgba(44, 15, 11, 0.97);
+    --adhd-surface-sub: rgba(230, 214, 180, 0.07);
+    --adhd-bg-solid: #2c0f0b;
+    --adhd-text: #e6d6b4;
+    --adhd-text-muted: rgba(200, 192, 179, 0.72);
+    --adhd-title: #e6d6b4;
+    --adhd-accent: #691714;
+    --adhd-accent-text: #e6d6b4;
+    --adhd-line: rgba(200, 192, 179, 0.22);
+    --adhd-line-strong: rgba(200, 192, 179, 0.45);
+    --adhd-backdrop: rgba(20, 7, 5, 0.52);
+    --adhd-switch-off-bg: #220b08;
+    --adhd-switch-off-thumb: #c8c0b3;
+    --adhd-switch-off-text: #c8c0b3;
+    --adhd-error: #f0b2a8;
+}
+
+:root[data-adhd-theme="ice-slate"] {
+    --adhd-surface: rgba(31, 38, 52, 0.97);
+    --adhd-surface-sub: rgba(2, 2, 2, 0.26);
+    --adhd-bg-solid: #1f2634;
+    --adhd-text: #e8f1f5;
+    --adhd-text-muted: rgba(178, 213, 229, 0.72);
+    --adhd-title: #b2d5e5;
+    --adhd-accent: #b2d5e5;
+    --adhd-accent-text: #020202;
+    --adhd-line: rgba(178, 213, 229, 0.2);
+    --adhd-line-strong: rgba(178, 213, 229, 0.42);
+    --adhd-backdrop: rgba(2, 2, 2, 0.5);
+    --adhd-switch-off-bg: #151a24;
+    --adhd-switch-off-thumb: #b2d5e5;
+    --adhd-switch-off-text: #b2d5e5;
+    --adhd-error: #f5b3b3;
+}
+
+:root[data-adhd-theme="gray-pink"] {
+    --adhd-surface: rgba(51, 51, 51, 0.97);
+    --adhd-surface-sub: rgba(114, 114, 114, 0.2);
+    --adhd-bg-solid: #333333;
+    --adhd-text: #f2f2f2;
+    --adhd-text-muted: rgba(242, 242, 242, 0.66);
+    --adhd-title: #fc7ea8;
+    --adhd-accent: #fc7ea8;
+    --adhd-accent-text: #222222;
+    --adhd-line: rgba(114, 114, 114, 0.55);
+    --adhd-line-strong: rgba(242, 242, 242, 0.36);
+    --adhd-backdrop: rgba(18, 18, 18, 0.5);
+    --adhd-switch-off-bg: #242424;
+    --adhd-switch-off-thumb: #dcdcdc;
+    --adhd-switch-off-text: #bdbdbd;
+    --adhd-error: #fc7ea8;
+}
+
+:root[data-adhd-theme="graphite-dark"] {
+    --adhd-surface: rgba(30, 30, 33, 0.97);
+    --adhd-surface-sub: rgba(255, 255, 255, 0.06);
+    --adhd-bg-solid: #1e1e21;
+    --adhd-text: #eaeaef;
+    --adhd-text-muted: rgba(234, 234, 239, 0.62);
+    --adhd-title: #eaeaef;
+    --adhd-accent: #d4d4dc;
+    --adhd-accent-text: #1c1c1f;
+    --adhd-line: rgba(234, 234, 239, 0.16);
+    --adhd-line-strong: rgba(234, 234, 239, 0.34);
+    --adhd-backdrop: rgba(0, 0, 0, 0.52);
+    --adhd-switch-off-bg: #17171a;
+    --adhd-switch-off-thumb: #c8c8d2;
+    --adhd-switch-off-text: #a6a6b2;
+    --adhd-error: #f0a4a4;
+}
+
 body.adhd-yuki-spacing-on #chat .mes_text,
 body.adhd-yuki-spacing-on #chat .mes_text p,
 body.adhd-yuki-spacing-on #chat .mes_text li {
@@ -32,12 +111,10 @@ body.adhd-yuki-spacing-on #chat .mes_text p:last-child {
     margin-bottom: 0 !important;
 }
 
-/* ===== 中文随机加粗（仅在聊天页且开启时生效） ===== */
 body.adhd-yuki-bold-on #chat .mes_text .adhd-yuki-bold {
     font-weight: 700 !important;
 }
 
-/* ===== 整段聚光模式（保留原段落样式 + 克制半亮 + 0.72s 缓动） ===== */
 body.adhd-yuki-para-focus #chat .mes_text p {
     opacity: var(--adhd-yuki-para-dim);
     transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1);
@@ -52,13 +129,11 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-focused {
     opacity: 1 !important;
 }
 
-/* 长段遮罩动画接管期间，避免 opacity 与 mask-image 叠加导致骤黑或闪亮 */
 body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     opacity: 1 !important;
     transition: none !important;
 }
 
-/* ===== 纯 PNG 悬浮图标（无底色 / 无边框 / 无发光） ===== */
 #adhd-yuki-fab {
     position: fixed;
     z-index: 9000;
@@ -95,8 +170,8 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 }
 
 #adhd-yuki-fab.is-fallback {
-    background: var(--adhd-cocoa);
-    border: 1px solid var(--adhd-mauve);
+    background: var(--adhd-bg-solid);
+    border: 1px solid var(--adhd-line-strong);
     border-radius: 2px;
 }
 
@@ -115,19 +190,18 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     height: 100%;
     align-items: center;
     justify-content: center;
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.04em;
     pointer-events: none;
 }
 
-/* ===== 背景遮罩 ===== */
 #adhd-yuki-backdrop {
     position: fixed;
     inset: 0;
     z-index: 9001;
-    background: rgba(45, 35, 34, 0.48);
+    background: var(--adhd-backdrop);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.18s ease;
@@ -138,7 +212,6 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     pointer-events: auto;
 }
 
-/* ===== 底部设置面板（对齐栅格 / 克制圆角 / 零发光） ===== */
 #adhd-yuki-panel {
     position: fixed;
     left: 12px;
@@ -153,7 +226,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border-radius: 4px;
     border: 1px solid var(--adhd-line-strong);
     background: var(--adhd-surface);
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
     box-shadow: none;
     transform: translateY(115%);
     opacity: 0;
@@ -179,14 +252,13 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     pointer-events: auto;
 }
 
-/* ===== 扩展管理页里的独立设置条目 ===== */
 #adhd-yuki-ext-settings .adhd-yuki-ext-body {
     margin-top: 8px;
     padding: 2px 14px 14px;
     border: 1px solid var(--adhd-line-strong);
     border-radius: 4px;
     background: var(--adhd-surface);
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
     font-size: 13px;
     line-height: 1.4;
 }
@@ -196,7 +268,10 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     padding-bottom: 2px;
 }
 
-/* 顶部标题栏 */
+.adhd-yuki-hidden {
+    display: none !important;
+}
+
 .adhd-yuki-header {
     display: flex;
     align-items: center;
@@ -209,7 +284,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.03em;
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
 }
 
 .adhd-yuki-close {
@@ -220,7 +295,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border: 1px solid transparent;
     border-radius: 2px;
     background: transparent;
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
     font-size: 20px;
     line-height: 1;
     display: flex;
@@ -235,7 +310,6 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     background: var(--adhd-surface-sub);
 }
 
-/* 分区 */
 .adhd-yuki-section {
     padding: 14px 0;
     border-bottom: 1px solid var(--adhd-line);
@@ -261,10 +335,68 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.06em;
-    color: var(--adhd-mauve);
+    color: var(--adhd-title);
 }
 
-/* 分段切换 */
+.adhd-yuki-section-note {
+    font-size: 11px;
+    color: var(--adhd-text-muted);
+}
+
+.adhd-yuki-theme-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.adhd-yuki-theme-grid.is-last {
+    margin-bottom: 0;
+}
+
+.adhd-yuki-theme-btn {
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--adhd-line);
+    border-radius: 2px;
+    background: var(--adhd-surface-sub);
+    color: var(--adhd-text);
+    font-size: 12px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    box-shadow: none;
+    text-align: left;
+}
+
+.adhd-yuki-theme-btn.is-active {
+    border-color: var(--adhd-accent);
+    background: var(--adhd-accent);
+    color: var(--adhd-accent-text);
+    font-weight: 700;
+}
+
+.adhd-yuki-swatch {
+    width: 18px;
+    height: 12px;
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--adhd-line-strong);
+    border-radius: 1px;
+    overflow: hidden;
+}
+
+.adhd-yuki-theme-btn.is-active .adhd-yuki-swatch {
+    border-color: var(--adhd-accent-text);
+}
+
+.adhd-yuki-night-wrap {
+    margin-top: 10px;
+}
+
 .adhd-yuki-segmented {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -279,7 +411,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border: none;
     border-radius: 0;
     background: transparent;
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
     font-size: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
@@ -292,12 +424,11 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 }
 
 .adhd-yuki-seg-btn.is-active {
-    background: var(--adhd-mauve);
-    color: var(--adhd-cocoa);
+    background: var(--adhd-accent);
+    color: var(--adhd-accent-text);
     font-weight: 700;
 }
 
-/* 手机页面预览框（手动拖动调整聚光位置） */
 .adhd-yuki-pos-row {
     display: flex;
     align-items: stretch;
@@ -313,7 +444,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     padding: 15px 10px 12px;
     border: 1px solid var(--adhd-line-strong);
     border-radius: 4px;
-    background: var(--adhd-cocoa);
+    background: var(--adhd-bg-solid);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -355,7 +486,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 .adhd-yuki-phone-line {
     height: 3px;
     border-radius: 1px;
-    background: var(--adhd-blush);
+    background: var(--adhd-text);
 }
 
 .adhd-yuki-phone-marker {
@@ -363,7 +494,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     left: 0;
     right: 0;
     height: 0;
-    border-top: 1px dashed var(--adhd-mauve);
+    border-top: 1px dashed var(--adhd-accent);
     pointer-events: none;
     transform: translateY(-0.5px);
 }
@@ -375,7 +506,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     top: -3px;
     width: 3px;
     height: 5px;
-    background: var(--adhd-mauve);
+    background: var(--adhd-accent);
 }
 
 .adhd-yuki-phone-marker::before {
@@ -405,7 +536,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 .adhd-yuki-pos-desc {
     font-size: 12px;
     line-height: 1.55;
-    color: rgba(189, 179, 177, 0.68);
+    color: var(--adhd-text-muted);
 }
 
 .adhd-yuki-pos-reset {
@@ -414,7 +545,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border: 1px solid var(--adhd-line-strong);
     border-radius: 2px;
     background: transparent;
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -426,7 +557,6 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     opacity: 0.8;
 }
 
-/* 开关（带“开 / 关”文字，扁平矩形） */
 .adhd-yuki-switch {
     position: relative;
     display: inline-flex;
@@ -452,7 +582,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     height: 100%;
     border-radius: 2px;
     border: 1px solid var(--adhd-line-strong);
-    background: var(--adhd-cocoa);
+    background: var(--adhd-switch-off-bg);
     transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -467,7 +597,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     font-size: 11px;
     font-weight: 600;
     line-height: 1;
-    color: var(--adhd-blush);
+    color: var(--adhd-switch-off-text);
 }
 
 .adhd-yuki-switch-track::after {
@@ -478,28 +608,27 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     width: 18px;
     height: 18px;
     border-radius: 1px;
-    background: var(--adhd-blush);
+    background: var(--adhd-switch-off-thumb);
     transition: transform 0.15s ease, background 0.15s ease;
 }
 
 .adhd-yuki-switch input:checked + .adhd-yuki-switch-track {
-    background: var(--adhd-mauve);
-    border-color: var(--adhd-mauve);
+    background: var(--adhd-accent);
+    border-color: var(--adhd-accent);
 }
 
 .adhd-yuki-switch input:checked + .adhd-yuki-switch-track::before {
     content: '开';
     left: 7px;
     right: auto;
-    color: var(--adhd-cocoa);
+    color: var(--adhd-accent-text);
 }
 
 .adhd-yuki-switch input:checked + .adhd-yuki-switch-track::after {
     transform: translateX(32px);
-    background: var(--adhd-cocoa);
+    background: var(--adhd-accent-text);
 }
 
-/* 子开关行 */
 .adhd-yuki-toggle-row {
     display: flex;
     align-items: center;
@@ -508,15 +637,13 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     margin-top: 8px;
 }
 
-/* 提示文字 */
 .adhd-yuki-hint {
     margin-top: 8px;
     font-size: 12px;
     line-height: 1.5;
-    color: rgba(189, 179, 177, 0.62);
+    color: var(--adhd-text-muted);
 }
 
-/* 滑块行 */
 .adhd-yuki-control {
     margin-bottom: 12px;
 }
@@ -535,14 +662,13 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 .adhd-yuki-label {
     font-size: 13px;
     font-weight: 500;
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
 }
 
 .adhd-yuki-value {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
-    color: var(--adhd-blush);
-    opacity: 0.85;
+    color: var(--adhd-text-muted);
 }
 
 .adhd-yuki-range {
@@ -576,8 +702,8 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     height: 16px;
     margin-top: -7px;
     border-radius: 1px;
-    border: 1px solid var(--adhd-cocoa);
-    background: var(--adhd-mauve);
+    border: 1px solid var(--adhd-bg-solid);
+    background: var(--adhd-accent);
     box-shadow: none;
 }
 
@@ -592,12 +718,11 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     width: 12px;
     height: 16px;
     border-radius: 1px;
-    border: 1px solid var(--adhd-cocoa);
-    background: var(--adhd-mauve);
+    border: 1px solid var(--adhd-bg-solid);
+    background: var(--adhd-accent);
     box-shadow: none;
 }
 
-/* 图标行 */
 .adhd-yuki-icon-row {
     display: flex;
     align-items: center;
@@ -611,7 +736,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     flex-shrink: 0;
     border-radius: 2px;
     border: 1px solid var(--adhd-line);
-    background: transparent;
+    background: var(--adhd-surface-sub);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -629,7 +754,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     display: none;
     font-size: 13px;
     font-weight: 700;
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
 }
 
 .adhd-yuki-input {
@@ -640,21 +765,20 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border-radius: 2px;
     border: 1px solid var(--adhd-line);
     background: var(--adhd-surface-sub);
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
     font-size: 13px;
     outline: none;
     box-shadow: none;
 }
 
 .adhd-yuki-input::placeholder {
-    color: rgba(189, 179, 177, 0.45);
+    color: var(--adhd-text-muted);
 }
 
 .adhd-yuki-input:focus {
-    border-color: var(--adhd-mauve);
+    border-color: var(--adhd-accent);
 }
 
-/* 按钮 */
 .adhd-yuki-btn-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -667,7 +791,7 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     border-radius: 2px;
     border: 1px solid var(--adhd-line-strong);
     background: transparent;
-    color: var(--adhd-blush);
+    color: var(--adhd-text);
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -683,9 +807,9 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
 }
 
 .adhd-yuki-btn.is-primary {
-    border-color: var(--adhd-mauve);
-    background: var(--adhd-mauve);
-    color: var(--adhd-cocoa);
+    border-color: var(--adhd-accent);
+    background: var(--adhd-accent);
+    color: var(--adhd-accent-text);
 }
 
 .adhd-yuki-btn.is-upload {
@@ -700,11 +824,9 @@ body.adhd-yuki-para-focus #chat .mes_text p.adhd-yuki-mask-managed {
     min-height: 18px;
     margin-top: 8px;
     font-size: 12px;
-    color: var(--adhd-blush);
-    opacity: 0.85;
+    color: var(--adhd-text-muted);
 }
 
 .adhd-yuki-status.is-error {
-    color: var(--adhd-mauve);
-    opacity: 1;
+    color: var(--adhd-error);
 }
